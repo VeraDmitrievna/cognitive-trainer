@@ -1,38 +1,42 @@
 import { useEffect, useRef, useState } from "react";
 import "./App.css";
 
-//возможные положения перефирического сигнала
-type Position = "left" | "right" | "up" | "down";
+//воможные центральные объекты
+type CentralObject = "car" | "truck";
 
-//возможные центральные объекты 
-type CenteralObject = "car" | "truck";
+//положение периферического сигнала 
+type Position = "left" | "right";
 
 //данные одного игрового раунда 
 type Trial = {
-  central: CenteralObject;
+  central: CentralObject;
   position: Position;
 };
 
-//ответы пользователя
+//ответы пользователя 
 type Answers = {
-  central: CenteralObject | null;
+  central: CentralObject | null;
   position: Position | null;
   centralRT: number | null;
   positionRT: number | null;
 };
 
 //результаты одного раунда 
-type Result = {
+type Result = { 
   centralCorrect: boolean;
   positionCorrect: boolean;
   centralRT: number | null;
   positionRT: number | null;
 };
 
-//случайное создание стимулов
+const TOTAL_ROUNDS = 10;
+const STIMULUS_DURATION = 1500;
+const RESPONSE_DURATION = 5000;
+
+//создание случайных стимулов
 const createTrial = (): Trial => {
-  const objects: CenteralObject[] = ["car", "truck"];
-  const positions: Position[] = ["left", "right", "up", "down"];
+  const objects: CentralObject[] = ["car", "truck"];
+  const positions: Position[] = ["left", "right"];
 
   return {
     central: objects[Math.floor(Math.random() * objects.length)],
@@ -47,204 +51,344 @@ const emptyAnswers = (): Answers => ({
   centralRT: null,
   positionRT: null,
 });
+
 function App() {
   const [phase, setPhase] = useState<
-  "idle" | "playing" | "feedback"
+  "idle" | "stimulus" | "responding" | "feedback" | "complete"
   >("idle");
+
   const [trial, setTrial] = useState<Trial | null>(null);
   const [answers, setAnswers] = useState<Answers>(emptyAnswers);
   const [results, setResults] = useState<Result[]>([]);
 
-  //ссылки для хранения актуальых данных
+  //ссылки для хранения актуальных данных 
   const answersRef = useRef<Answers>(emptyAnswers());
-  const startTimeRef = useRef(0);
+  const responseStartRef = useRef(0);
   const finishedRef = useRef(false);
 
-  //запуск нового раунда 
+  //завершение раунда 
+  const finishRound = (finalAnswers: Answers, currentTrial: Trial) => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    const result: Result = {
+      centralCorrect: finalAnswers.central === currentTrial.central,
+      positionCorrect: finalAnswers.position === currentTrial.position,
+      centralRT: finalAnswers.centralRT,
+      positionRT: finalAnswers.positionRT,
+    };
+    setResults((previous) => [...previous, result]);
+    if (results.length + 1 >= TOTAL_ROUNDS) {
+      setPhase("complete");
+    } else {
+      setPhase("feedback");
+    }
+  };
+  //начало нового раунда 
   const startRound = () => {
     const nextTrial = createTrial();
-
     answersRef.current = emptyAnswers();
     setAnswers(emptyAnswers());
 
     finishedRef.current = false;
-    startTimeRef.current = performance.now();
 
     setTrial(nextTrial);
-    setPhase("playing");
+    setPhase("stimulus");
   };
-
-  //обработка клавиатуры и завершение раунда 
-  useEffect(() => {
-    if (phase !== "playing" || !trial) {
-      return;
-    }
-    const finishRound = (finalAnswers: Answers) => {
-      if (finishedRef.current) return;
-
-      finishedRef.current = true;
-      const result: Result = {
-        centralCorrect: finalAnswers.central === trial.central,
-        positionCorrect: finalAnswers.position === trial.position, 
-        centralRT: finalAnswers.centralRT,
-        positionRT: finalAnswers.positionRT,
-      };
-      setResults((previous) => [...previous, result]);
-      setPhase("feedback");
+  //регистрация ответа на центральный объект
+  const submitCentral = (value: CentralObject) => {
+    if (phase !== "responding" || !trial) return;
+    const current = answersRef.current;
+    if (current.central !== null || finishedRef.current) return;
+    const next = {
+      ...current,
+      central: value,
+      centralRT: performance.now() - responseStartRef.current,
     };
+
+    answersRef.current = next;
+    setAnswers(next);
+
+    if (next.position !== null){
+      finishRound(next, trial);
+    }
+  };
+  //регистрация ответа на периферический сигнал
+  const submitPosition = (value: Position) => {
+    if (phase !== "responding" || !trial) return;
+    const current = answersRef.current;
+    if (current.position !== null || finishedRef.current) return;
+    const next = {
+      ...current,
+      position: value,
+      positionRT: performance.now() - responseStartRef.current,
+    };
+    answersRef.current = next;
+    setAnswers(next);
+    if (next.central !== null) {
+      finishRound(next, trial);
+    }
+  };
+  //этап 1. предъявление стимулов в течение 1500 мс
+  useEffect(() => {
+    if (phase !== "stimulus") return;
+    const timer = window.setTimeout(() => {
+      responseStartRef.current = performance.now();
+      setPhase("responding");
+    }, STIMULUS_DURATION);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
+  //этап 2. обработка клавиатуры и ограничение времени ответа
+  useEffect(() => {
+    if (phase !== "responding" || !trial) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.repeat || finishedRef.current) return;
-      const keys: Record<string, Position> = {
-        ArrowLeft: "left",
-        ArrowRight: "right",
-        ArrowUp: "up",
-        ArrowDown: "down",
-      };
       const key = event.key.toLowerCase();
-      const current = answersRef.current;
-      const next = {...current};
-      let changed = false;
 
-      //ответ на центральную задачу
-      if (key === "a" && current.central === null){
-        next.central = "car";
-        next.centralRT = performance.now() - startTimeRef.current;
-        changed = true;
-      }
-      if (key === "s" && current.central === null){
-        next.central = "truck";
-        next.centralRT = performance.now() - startTimeRef.current;
-        changed = true;
-      }
-      //ответ на перефирическую задачу
-      if (keys[event.key] && current.position === null) {
-        next.position = keys[event.key];
-        next.positionRT = performance.now() - startTimeRef.current;
-        changed = true;
+      if (key === "a") {
+        submitCentral("car");
+      } else if (key === "s") {
+        submitCentral("truck");
+      } else if (event.key === "ArrowLeft") {
         event.preventDefault();
-      }
-      //игнорируем все неподходящие клавиши
-      if (!changed) return;
-      answersRef.current = next;
-      setAnswers(next);
-      //завершаем раунд, когда получены оба ответа
-      if (next.central !== null && next.position !== null){
-        finishRound(next);
+        submitPosition("left");
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        submitPosition("right");
       }
     };
-    //максимальное время ответа - 3 секунды 
     const timer = window.setTimeout(() => {
-      finishRound(answersRef.current);
-    }, 3000);
+      finishRound(answersRef.current, trial);
+    }, RESPONSE_DURATION);
     window.addEventListener("keydown", handleKeyDown);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [phase, trial]);
-  //подсчет полностью правильных раундов 
-  const correctCount = results.filter (
-    (result) =>
-      result.centralCorrect && result.positionCorrect
+  //подсчет результатов
+  const correctCount = results.filter(
+    (results) => results.centralCorrect && results.positionCorrect
+  ).length;
+  const centralCorrectCount = results.filter(
+    (results) => results.centralCorrect
+  ).length;
+  const positionCorrectCount = results.filter(
+    (results) => results.positionCorrect
   ).length;
   const lastResult = results[results.length - 1];
-  return(
+
+  //расчет среднего времени реакции
+  const centralTimes = results
+  .map((result) => result.centralRT)
+  .filter((time): time is number => time !== null);
+  const positionTimes = results
+  .map((result) => result.positionRT)
+  .filter((time): time is number => time !== null);
+  const averageCentralRT = 
+   centralTimes.length > 0
+   ? Math.round(
+       centralTimes.reduce((sum, time) => sum + time, 0) /
+        centralTimes.length
+   )
+   : null;
+  const averagePositionRT = 
+   positionTimes.length > 0
+   ? Math.round(
+     positionTimes.reduce((sum, time) => sum + time, 0) /
+      centralTimes.length
+   )
+   : null;
+
+   return (
     <main className="app">
       <header className="header">
         <h1>Double Decision</h1>
         <p>Тренировка разделенного внимания</p>
-        </header>
-        {phase === "idle" && (
-          <section className="panel">
-            <h2>Добро пожаловать!</h2>
+      </header>
+      {phase === "idle" && (
+        <section className="panel">
+          <h2>Добро пожаловать!</h2>
+          <p>
+            В этом упражнении необходимо запомнить центральный объект
+            и положение периферического дорожного знака.
+          </p>
+          <div className="instructions">
+            <p><strong>A</strong> - автомобиль</p>
+            <p><strong>S</strong> - грузовик</p>
+            <p><strong>←</strong> - знак слева</p>
+            <p><strong>→</strong> - знак справа</p>
+          </div>
+
+          <p className="hint">
+            Сначала стимулы будут показана на экране, затем появятся варианты ответа. 
+            Отвечать можно клавиатурой или мышкой.
+          </p>
+          <button onClick={startRound}>
+            Начать игру
+          </button> 
+        </section>
+      )}
+      {phase === "stimulus" && trial && (
+        <section className="panel">
+          <h2>Запомните увиденное</h2>
+          <p className="hint">
+            Одновременно обратите внимание на центральный объект и положение сигнала. 
+          </p>
+          <div className="stage">
+            <div className={`peripheral ${trial.position}`}>
+             <div className="stop-sign">
+               STOP
+             </div>
+            </div>
+
+            <div className="central">
+              {trial.central === "car" ? "🚗" : "🚚"}
+            </div>
+          </div>
+          <p className="hint">
+            Предъявление стимулов
+          </p>
+        </section>
+      )}
+
+      {phase === "responding" && (
+        <section className="panel">
+          <h2>Выберите правильные ответы</h2>
+           <p className="hint">
+            Можно использовать клавиатуру или кнопки на экране.
+           </p>
+           <div className="answer-section">
+            <h3>1. Какой объект был в центре?</h3>
+            <div className="answer-buttons">
+              <button
+              onClick={() => submitCentral("car")}
+              disabled={answers.central !== null}
+              >
+                <span className="key-label">A</span>
+                🚗 Автомобиль
+              </button>
+
+              <button
+              onClick={() => submitCentral("truck")}
+              disabled={answers.central !== null}
+              >
+                <span className="key-label">S</span>
+                🚚 Грузовик
+              </button>
+            </div>
+            <p className="answer-status">
+              {answers.central !== null
+              ? "Ответ на центральную задачу принят"
+              : "Ожидается ответ"}
+            </p>
+           </div>
+           <div className="answer-section">
+            <h3>2. Где находился дорожный знак?</h3>
+            <div className="answer-buttons">
+              <button
+              onClick={() => submitPosition("left")}
+              disabled={answers.position !== null}
+              >
+                <span className="key-label">←</span>
+                Слева
+              </button>
+              <button
+              onClick={() => submitPosition("right")}
+              disabled={answers.position !== null}
+              >
+                <span className="key-label">→</span>
+                Справа
+              </button>
+            </div>
+            <p className="answer-status">
+              {answers.position !== null
+              ? "Ответ на периферическую задачу принят"
+              : "Ожидается ответ"}
+            </p>
+           </div>
+           <p className="hint">
+            На ответ дается 3 секунды.
+           </p>
+        </section>
+      )}
+
+      {phase === "feedback" && lastResult && (
+        <section className="panel">
+          <h2>Раунд завершен</h2>
+          <div className="results">
             <p>
-              В этом упражнении необходимо одновременно определить центральный объект
-              и положение перефирического сигнала
+              Центральная задача:{" "}
+              <strong>
+                {lastResult.centralCorrect
+                ? "Верно"
+                : "Неверно или нет ответа"}
+              </strong>
             </p>
-            <div className="instructions">
-              <p><strong>A</strong> - автомобиль</p>
-              <p><strong>S</strong> - грузовик</p>
-              <p><strong>Стрелки</strong> - положение сигнала</p>
-            </div>
-            <p className="hint">
-              На выполнение одного раунда дается 3 секунды.
+
+            <p> 
+              Периферическая задача:{" "}
+              <strong> 
+                {lastResult.positionCorrect
+                ? "Верно"
+                : "Неверно или нет ответа"}
+              </strong>
             </p>
-            <button onClick={startRound}>
-              Начать игру
-            </button>
-          </section>
-        )}
-        {phase === "playing" && trial && (
-          <section className="panel">
-            <h2>Смотрите на экран и отвечайте</h2>
-            <div className="stage">
-              <div className={`peripheral ${trial.position}`}>
-                 ●
-              </div>
-              <div className="central">
-                {trial.central === "car" ? "🚗" : "🚚"}
-              </div>
-            </div>
 
-            <div className="answer-status">
-              <p>
-                Центральный ответ:{" "}
-                <strong>{answers.central ?? "Ожидается"}</strong>
-              </p>
-
-              <p>
-                Перефирический ответ:{" "}
-                <strong>{answers.position ?? "Ожидается"}</strong>
-              </p>
-            </div>
-
-            <p className="hint">
-              Время на ответы: 3 секунды
+            <p>
+              Время реакции (центральная задача):{" "}
+              {lastResult.centralRT !== null
+              ? `${Math.round(lastResult.centralRT)} мс`
+              : "Нет ответа"}
             </p>
-          </section>
-        )}
-        {phase === "feedback" && lastResult && (
-          <section className="panel">
-            <h2>Раунд завершен</h2>
 
-            <div className="results">
-              <p>
-                Центральная задача:{" "}
-                <strong>
-                  {lastResult.centralCorrect
-                  ? "Верно"
-                  : "Неверно или нет ответа"}
-                </strong>
-              </p>
+            <p>
+              Время реакции (периферическая задача):{" "}
+              {lastResult.positionRT !== null
+              ? `${Math.round(lastResult.positionRT)} мс`
+              : "Нет ответа"}
+            </p>
+          </div>
 
-              <p>
-                Перефирическая задача:{" "}
-                <strong>
-                  {lastResult.positionCorrect
-                  ? "Верно"
-                  : "Неверно или нет ответа"}
-                </strong>
-              </p>
+          <div className="statistics">
+            <p>Раунд: {results.length} из {TOTAL_ROUNDS}</p>
+            <p>Полностью правильных раундов: {correctCount}</p>
+          </div>
+          <button onClick={startRound}>
+            Следующий раунд
+          </button>
+        </section>
+      )}
 
-              <p>
-                Время реакции (центральная задача):{" "}
-                {lastResult.centralRT !== null
-                ? `${Math.round(lastResult.centralRT)} мс`
-                : "Нет ответа"}
-              </p>
-            </div>
+      {phase === "complete" && (
+        <section className="panel">
+          <h2>Тренировка завершена!</h2>
+          <div className="statistics">
+            <p>Всего раундов: {results.length}</p>
+            <p>Оба ответа правильные: {correctCount}</p>
+            <p>Правильные ответы на центральную задачу: {centralCorrectCount}</p>
+            <p>Правильные ответы на периферическую задачу: {positionCorrectCount}</p>
 
-            <div className="statistics">
-              <p>Всего раундов: {results.length}</p>
-              <p>Оба ответа правильные: {correctCount}</p>
-            </div>
-
-            <button onClick={startRound}>
-              Следующий раунд
-            </button>
-          </section>
-        )}
-        </main>
-  );
+            <p>
+              Среднее время реакции (центральная задача): {" "}
+              {averageCentralRT !== null 
+              ? `${averageCentralRT} мс`
+              : "Нет данных"}
+            </p>
+          </div>
+          <button
+          onClick={() => {
+            setResults([]);
+            setTrial(null);
+            setAnswers(emptyAnswers());
+            answersRef.current = emptyAnswers();
+            setPhase("idle");
+          }}
+          >
+            Пройти еще раз
+          </button>
+        </section>
+      )}
+    </main>
+   );
 }
 export default App;
