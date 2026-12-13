@@ -1,0 +1,76 @@
+.exercise-card {
+    min-height: 350px;
+    padding: 25px 24px;
+    border-radius: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 15px;
+}
+.exercise-card.green {
+    background-color: #E4EDE4;
+}
+.exercise-card.blue {
+    background-color: #E4EBED;
+}
+.exercise-card.peach {
+    background-color: #F3E8DD;
+}
+.exercise-card h2 {
+    min-height: 50px;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #34443F;
+    font-size: 22px;
+    font-weight: 700;
+}
+.exercise-illustration-container {
+    width: 100%;
+    height: 115px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.exercise-illustration {
+    width: 160px;
+    height: 110px;
+    overflow: visible;
+}
+.exercise-card p {
+    min-height: 48px;
+    max-width: 280px;
+    margin: 0;
+    color: #65736D;
+    font-size: 18px;
+    line-height: 1.6;
+}
+.exercise-start-button {
+    width: 150px;
+    margin-top: auto;
+    padding: 12px 20px;
+    border: none;
+    border-radius: 12px;
+    background-color: #527D68;
+    color: #FFFFFF;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease,
+                transform 0.2s ease;
+}
+.exercise-start-button:hover {
+    background-color: #3F6653;
+    transform: translateY(-2px);
+}
+.exercise-start-button:focus-visible {
+    outline: 3px solid #34443F;
+    outline-offset: 3px;
+}
+@media (max-width: 600px) {
+    .exercise-card {
+        min-height: 330px;
+    }
+}

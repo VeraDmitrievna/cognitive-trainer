@@ -1,0 +1,354 @@
+import { useState } from "react";
+import type { Visitor } from "./data/visitorTypes";
+import { getVisitors } from "./services/visitorService";
+import { getRandomItems, shuffleArray } from "./untils/shuffle";
+import "./FamiliarFaces.css";
+type Phase = "instructions" | "learning" | "recall" | "feedback" | "summary";
+type RecallOptions = {
+    names: string[];
+    orders: string[];
+};
+type VisitorResult = {
+    visitorId: number;
+    nameCorrect: boolean;
+    orderCorrect: boolean;
+};
+const VISITORS_PER_ROUND = 3;
+function FamiliarFaces() {
+    const [phase, setPhase] = useState<Phase>("instructions");
+    const [visitors, setVisitors] = useState<Visitor[]>([]);
+    const [recallOptions, setRecallOptions] = useState<RecallOptions[]>([]);
+    const [currentIndex, setCurrentIndex] = useState(0);
+    const [selectedName, setSelectedName] = useState("");
+    const [selectedOrder, setSelectedOrder] = useState("");
+    const [results, setResults] = useState<VisitorResult[]>([]);
+    const [isLoading, setIsLoading] = useState(false);
+    const [errorMessage, setErrorMessage] = useState("");
+    const currentVisitor = visitors[currentIndex];
+    const currentOptions = recallOptions[currentIndex];
+// Подготовка вариантов ответов для каждого посетителя 
+function prepareRecallOptions(selectedVisitors: Visitor[]): RecallOptions[] {
+    return selectedVisitors.map((visitor) => {
+        const otherVisitors = selectedVisitors.filter(
+            (item) => item.id !== visitor.id
+        );
+        return {
+            names: shuffleArray([
+                visitor.name,
+                ...otherVisitors.map((item) => item.name),
+            ]),
+            orders: shuffleArray([
+                visitor.order,
+                ...otherVisitors.map((item) => item.order),
+            ]),
+        };
+    });
+}
+// Начало упражнения 
+async function startExercise() {
+    setIsLoading(true);
+    setErrorMessage("");
+    try {
+        const allVisitors = await getVisitors();
+        if (allVisitors.length < VISITORS_PER_ROUND) {
+            setErrorMessage(
+                "Недостаточно посетителей для начала упражнения. Необходимо минимум 3."
+            );
+            return;
+        }
+        const selectedVisitors = getRandomItems(
+            allVisitors,
+            VISITORS_PER_ROUND
+        );
+        setVisitors(selectedVisitors);
+        setRecallOptions(prepareRecallOptions(selectedVisitors));
+        setCurrentIndex(0);
+        setSelectedName("");
+        setSelectedOrder("");
+        setResults([]);
+        setPhase("learning");
+    } catch (error) {
+        console.error("Ошибка загрузки посетителей:", error);
+        setErrorMessage("Не удалось загрузить данные. Попробуйте еще раз.");
+    } finally {
+        setIsLoading(false);
+    }
+}
+// Переход к воспроизведению 
+function beginRecall() {
+    setSelectedName("");
+    setSelectedOrder("");
+    setPhase("recall");
+}
+// Проверка ответа текущего посетителя и переход дальше
+function checkAnswersAndContinue () {
+    if (!currentVisitor) return;
+const result: VisitorResult = {
+    visitorId: currentVisitor.id,
+    nameCorrect: selectedName === currentVisitor.name,
+    orderCorrect: selectedOrder === currentVisitor.order,
+};
+setResults((previousResults) => [...previousResults, result]);
+    if (currentIndex + 1 < visitors.length) {
+        setCurrentIndex((previousIndex) => previousIndex + 1);
+        setSelectedName("");
+        setSelectedOrder("");
+    } else {
+        setPhase("summary");
+    }  
+}
+// Возвращение к началу упражнения 
+function restartExercise() {
+    setVisitors([]);
+    setRecallOptions([]);
+    setResults([]);
+    setCurrentIndex(0);
+    setSelectedName("");
+    setSelectedOrder("");
+    setErrorMessage("");
+    setPhase("instructions");
+}
+const correctNames = results.filter(
+    (result) => result.nameCorrect
+).length;
+const correctOrders = results.filter(
+    (result) => result.orderCorrect
+).length;
+//Хелпер для отображения фото
+function renderFace(visitor: Visitor, className: string) {
+    if (visitor.imageUrl) {
+        return (
+            <img
+               src={visitor.imageUrl}
+               alt={`Посетитель ${visitor.name}`}
+               className={className}
+            />
+        );
+    }
+    return (
+        <div 
+        className={`familiar-faces_face-placeholder ${className}`}
+        style={{ display: "flex"}}
+        >
+            {visitor.name.charAt(0).toUpperCase()}
+        </div>
+    );
+}
+return (
+    <main className="familiar-faces">
+        <div className="familiar-faces_screen">
+            {phase === "instructions" && (
+                  <section className="familiar-faces_screen">
+                    <div className="familiar-faces_instruction-card">
+                                <h1>Знакомые лица</h1>
+            <p>
+                Представьте, что Вы работаете официантом. Вам предстоит познакомиться
+                с посетителями, запомнить их имена и заказы, а затем вспомнить 
+                эту информацию по лицам.
+            </p>
+            <p>
+                Сначала внимательно изучите информацию о трех посетителях.
+                Затем попробуйте вспомнить, как кого зовут и что каждый заказал.
+            </p>
+            <p>
+                Результаты будут показаны в конце.
+            </p>
+            <div className="familiar-faces_visitors-actions">
+            <button
+              className="familiar-faces_button"
+              onClick={startExercise}
+              disabled={isLoading}
+            >
+                {isLoading ? "Подготовка..." : "Начать игру"}
+            </button>
+            </div>
+            {errorMessage && (
+                <p className="familiar-faces_error">
+                    {errorMessage}
+                </p>
+            )}
+                  </div>
+                </section>
+            )}
+            {phase === "learning" && visitors.length > 0 && (
+                <section className="familiar-faces_screen">
+                    <h1>Запомните посетителей</h1>
+                    <p>
+                        Внимательно изучите лица, имена и заказы всех трех посетителей.
+                    </p>
+                    <div className="familiar-faces_visitors-list">
+                        {visitors.map((visitor, index) => (
+                            <div className="familiar-faces_visitors-row" key={visitor.id}>
+                                <div className="familiar-faces_visitors-photo">
+                                    {renderFace(
+                                        visitor, "familiar-faces_face-large")}
+                                </div>
+                                <div className="familiar-faces_visitors-info">
+                                    <div className="familiar-faces_visitors-number">
+                                        <b>Посетитель №</b> {index + 1}
+                                    </div> 
+                                    <div>
+                                        <b>Имя: </b> {visitor.name}
+                                    </div>
+                                    <div>
+                                        <b>Заказ: </b> {visitor.order}
+                                    </div>  
+                                </div>
+                            </div>
+                        ))} 
+                        </div>
+                        <div className="familiar-faces_visitors-actions">
+                        <button
+                        className="familiar-faces_button"
+                        onClick={beginRecall}
+                        >
+                            Я запомнил, перейти к проверке
+                        </button>
+                        </div>
+                        </section>
+            )}
+            {phase === "recall" && currentVisitor && currentOptions && (
+                <section className="familiar-faces_screen">
+                    <h1>Вспомните посетителя</h1>
+                    <p>
+                        Посетитель {currentIndex + 1} из {visitors.length}
+                    </p>
+                    <div className="familiar-faces_recall-layout">
+                        <div className="familiar-faces_recall-photo">
+                            {renderFace(currentVisitor, "familiar-faces_face-large")}
+                        </div>
+                        <div className="familiar-faces_recall-options">
+                            <div className="familiar-faces_question">
+                                <h2>Как зовут посетителя?</h2>
+                                {currentOptions.names.map((name) => (
+                                    <label key={name} className="familiar-faces_option">
+                                        <input
+                                          type="radio"
+                                          name="visitor-name"
+                                          value={name}
+                                          checked={selectedName === name}
+                                          onChange={() => setSelectedName(name)}
+                                        />
+                                        {name}
+                                    </label>
+                                ))}
+                            </div>
+                    <div className="familiar-faces_question">
+                        <h2>Что он заказал?</h2>
+                        {currentOptions.orders.map((order) => (
+                            <label key={order} className="familiar-faces_option">
+                                <input
+                                  type="radio"
+                                  name="visitor-order"
+                                  value={order}
+                                  checked={selectedOrder === order}
+                                  onChange={() => setSelectedOrder(order)}
+                                  />
+                                  {order}
+                            </label>
+                        ))}
+                    </div>
+                    </div>
+                </div>
+                    <div className="familiar-faces_visitors-actions">
+                    <button
+                    className="familiar-faces_button"
+                    onClick={checkAnswersAndContinue}
+                    disabled={!selectedName || !selectedOrder}
+                    >
+                        {currentIndex + 1 < visitors.length
+                            ? "Ответить и перейти к следующему"
+                            : "Завершить проверку"}
+                    </button>
+                    </div>
+                </section>
+            )}
+            {phase === "summary" && (
+                <section className="familiar-faces_screen">
+                    <h1>Упражнение завершено</h1>
+                    <p>
+                        Правильно вспомнили имена: {correctNames} из {" "}
+                        {visitors.length}
+                    </p>
+                    <p>
+                        Правильно вспомнили заказы: {correctOrders} из {" "} 
+                        {visitors.length}
+                    </p>
+                    <p>
+                        Сколько всего правильных ответов:{" "} 
+                        {correctNames + correctOrders} из {" "}
+                        {visitors.length * 2}
+                    </p>
+                    <h2>Результаты по посетителям</h2>
+                    <div className="familiar-faces_visitors-list">
+                        {visitors.map((visitor, index) => {
+                            const result = results.find(
+                                (r) => r.visitorId === visitor.id
+                            );
+                            return (
+                                <div
+                                className="familiar-faces_visitors-row"
+                                key={visitor.id} >
+                                <div 
+                                className="familiar-faces_visitors-photo">
+                                    {renderFace(
+                                        visitor, "familiar-faces_face-large"
+                                    )}
+                                </div>
+                                <div className="familiar-faces_visitors-info">
+                                    <div className="familiar-faces_visitors-number">
+                                        <b>Посетитель №</b> {index +1}
+                                    </div>
+                                    <div>
+                                        <b>Имя: </b> {visitor.name}{" "}
+                                        <span
+                                        className={
+                                            result?.nameCorrect
+                                              ? "familiar-faces_correct"
+                                              : "familiar-faces_wrong"
+                                        } >
+                                            {result?.nameCorrect
+                                                ? "✓"
+                                                : "✗"}
+                                        </span>
+                                    </div>
+                                    <div>
+                                        <b>Заказ: </b> {visitor.order}{" "}
+                                        <span
+                                        className={
+                                            result?.orderCorrect
+                                                ? "familiar-faces_correct"
+                                                : "familiar-faces_wrong"
+                                        } >
+                                            {result?.orderCorrect
+                                            ? "✓"
+                                            : "✗"}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                            );
+                        })}
+                    </div>
+                    <div className="familiar-faces_visitors-actions">
+                    <button
+                    className="familiar-faces_button"
+                    onClick={restartExercise}
+                    >
+                        Завершить
+                    </button>
+                    <button
+                    className="familiar-faces_button"
+                    onClick={startExercise}
+                    disabled={isLoading}
+                    >
+                        Повторить упражнение
+                    </button>
+                    </div>
+                </section>
+            )}
+        </div>
+    </main>
+);
+}
+export default FamiliarFaces;

@@ -4,3 +4,18 @@
   min-height: 100vh;
   margin: 0 auto;
 }
+/* Временное оформление личного кабинета */
+.dashboard-placeholder {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 55px 30px;
+}
+.dashboard-placeholder h1 {
+  margin: 0 0 15px;
+  color: #34443F;
+  font-size: 32px;
+}
+.dashboard-placeholder p {
+  color: #78837D;
+  font-size: 16px;
+}

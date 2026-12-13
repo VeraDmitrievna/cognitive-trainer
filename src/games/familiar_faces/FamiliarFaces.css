@@ -1,0 +1,362 @@
+/* Основная область упражнения */
+.familiar-faces {
+    min-height: 100vh;
+    padding: 40px 20px;
+    background-color: #F7F6F1;
+    color: #34443F;
+    font-family: Arial, sans-serif;
+    box-sizing: border-box;
+}
+.familiar-faces * {
+    box-sizing: border-box;
+}
+.familiar-faces,
+.familiar-faces * {
+    text-align: center;
+}
+.familiar-faces_container {
+    width: 100%;
+    max-width: 760px;
+    margin: 0 auto;
+}
+/* Общий вид экранов */
+/*.familiar-faces_screen {
+    padding: 40px;
+    background-color: #FFFFFF;
+    border-radius: 24px;
+    box-shadow: 0 4px 18px rgba(52, 68, 63, 0.07);
+    text-align: center;
+}
+.familiar-faces_screen h1 {
+    margin: 0 0 24px;
+    color: #34443F;
+    font-size: 30px;
+    font-weight: 600;
+}
+.familiar-faces_screen h2 {
+    margin: 20px 0 14px;
+    font-size: 20px;
+    font-weight: 600;
+}
+.familiar-faces_screen p {
+    margin: 12px 0;
+    font-size: 17px;
+    line-height: 1.6;
+}
+*/
+/* Карточка посетителя */
+.familiar-faces_visitor {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 30px auto;
+    padding: 28px;
+    background-color: #EAF1ED;
+    border-radius: 20px;
+}
+.familiar-faces_face,
+.familiar-faces_face-placeholder {
+    width: 150px;
+    height: 150px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+.familiar-faces_face-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #D5E6DE;
+    color: #368675;
+    font-size: 58px;
+    font-weight: 600;
+}
+.familiar-faces_visitor h2 {
+    margin: 20px 0 8px;
+}
+/* Вопросы и варианты ответов */
+.familiar-faces_question {
+    margin: 20px 0;
+    padding: 22px;
+    background-color: #F7F6F1;
+    border-radius: 18px;
+    text-align: left;
+}
+.familiar-faces_question h2 {
+    margin: 0 0 18px;
+    text-align: center;
+}
+.familiar-faces_option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 10px 0;
+    padding: 14px 16px;
+    background-color: #FFFFFF;
+    border: 1px solid #DCE5DF;
+    border-radius: 12px;
+    cursor: pointer;
+    font-size: 16px;
+    transition: background-color 0.2s, border-color 0.2s;
+    justify-content: center;
+    text-align: center;
+}
+.familiar-faces_option:hover {
+    background-color: #EAF1ED;
+    border-color: #368675;
+}
+.familiar-faces_option input {
+    width: 18px;
+    height: 18px;
+    accent-color: #368675;
+    cursor: pointer;
+}
+/* Кнопки */
+.familiar-faces_button {
+    min-height: 48px;
+    margin: 12px 6px 0;
+    padding: 13px 28px;
+    background-color: #368675;
+    color: #FFFFFF;
+    border: none;
+    border-radius: 14px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s, transform 0.2s;
+}
+.familiar-faces_button:hover:not(:disabled) {
+    background-color: #2D7062;
+    transform: translateY(-1px);
+}
+.familiar-faces_button:disabled {
+    background-color: #AABCB4;
+    cursor: not-allowed;
+}
+/* Кнопки под записями */
+.familiar-faces_visitors-actions {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 24px auto 0;
+    max-width: 640px;
+    width: 100%;
+}
+.familiar-faces_visitors-actions .familiar-faces_button {
+    margin: 0;
+}
+/* Сообщение об ошибке */
+.familiar-faces_error {
+    margin-top: 20px;   
+    color: #B64B45;
+    font-size: 15px;
+}
+/* Карточки посетителей на этапе запоминания */
+.familiar-faces_visitors-list {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    margin: 30px auto;
+    max-width: 640px;
+    width: 100%;
+}
+.familiar-faces_visitors-row {
+    display: grid;
+    grid-template-columns: 180px 1fr;
+    gap: 22px;
+    align-items: start;
+    padding: 18px 22px;
+    background-color: #EAF1ED;
+    border-radius: 18px;
+    text-align: left;
+}
+.familiar-faces_visitors-photo {
+    display: flex;
+    justify-content: flex-start;
+    align-items: flex-start;
+}
+.familiar-faces_visitors-info {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 17px;
+    line-height: 1.5;
+    justify-content: flex-start;
+    padding-top: 4px;
+}
+.familiar-faces_visitors-number {
+    font-size: 15px;
+    color: #64766E;
+}
+/* Увеличенное фото */
+.familiar-faces_face-large,
+.familiar-faces_face-placeholder.familiar-faces_face-large {
+    width: 180px;
+    height: 180px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+}
+.familiar-faces_face-placeholder.familiar-faces_face-large {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #D5E6DE;
+    color: #368675;
+    font-size: 68px;
+    font-weight: 600;
+}
+/* Раскладка страницы выбора ответа */
+.familiar-faces_recall-layout {
+    display: grid;
+    grid-template-columns: 200px 1fr;
+    gap: 24px;
+    align-items: start;
+    margin: 30px auto;
+    max-width: 720px;
+    width: 100%;
+    text-align: left;
+}
+.familiar-faces_recall-photo {
+    display: flex;
+    justify-content: flex-start;
+    align-items: flex-start;
+}
+.familiar-faces_recall-options {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    min-width: 0;
+}
+.familiar-faces_recall-photo .familiar-faces_face-large,
+.familiar-faces_recall-photo .familiar-faces_face-placeholder.familiar-faces_face-large {
+    border-radius: 12px;
+    width: 200px;
+    height: 200px;
+    object-fit: cover;
+}
+/* Внутри правой колонки вопросы прижимаем к левому краю */
+.familiar-faces_recall-options .familiar-faces_question {
+    margin: 0;
+}
+.familiar-faces_recall-options .familiar-faces_question h2 {
+    text-align: left;
+}
+/* Отметки правильности в результатах */
+.familiar-faces_correct {
+    color: #2E8B57;
+    font-weight: 700;
+    margin-left: 6px;
+}
+.familiar-faces_wrong {
+    color: #B64B45;
+    font-weight: 700;
+    margin-left: 6px;
+}
+/* Карточка инструкции */
+.familiar-faces_instruction-card {
+    max-width: 620px;
+    margin: 0 auto;
+    padding: 36px 32px;
+    background-color: #FFFFFF;
+    border: 1px solid #DCE5DF;
+    border-radius: 24px;
+    box-shadow: 0 6px 24px rgba(52, 68, 63, 0.08);
+    text-align: center;
+}
+.familiar-faces_instruction-card h1 {
+    margin: 0 0 20px;
+    color: #34443F;
+    font-size: 28px;
+    font-weight: 600;
+}
+.familiar-faces_instruction-card p {
+    margin: 12px 0;
+    font-size: 19px;
+    line-height: 1.6;
+    color: #34443F;
+    margin-top: 20px;
+}
+.familiar-faces_instruction-actions {
+    display: flex;
+    justify-content: center;
+    margin-top: 24px;
+}
+.familiar-faces_instruction-actions .familiar-faces_button {
+    margin: 0;
+    width: auto;
+}
+/* Адаптация под небольшие экраны */
+@media (max-width: 650px) {
+    .familiar-faces_instruction-card {
+        padding: 24px 18px;
+        border-radius: 18px;
+    }
+    .familiar-faces_instruction-card h1 {
+        font-size: 24px;
+    }
+    .familiar-faces_instruction-card p {
+        font-size: 15px;
+    }
+    .familiar-faces_instruction-actions .familiar-faces_button {
+        width: 100%;
+    }
+    .familiar-faces_recall-layout {
+        grid-template-columns: 1fr;
+        gap: 16px;
+        padding: 0 8px;
+    }
+    .familiar-faces_recall-photo {
+        justify-content: center;
+    }
+    .familiar-faces_recall-options .familiar-faces_question h2 {
+        text-align: center;
+    }
+    .familiar-faces_visitors-list {
+        padding: 0 8px;
+    }
+    .familiar-faces_visitors-actions {
+        padding: 0 8px;
+    }
+    .familiar-faces_visitors-actions .familiar-faces_button {
+        width: 100%;
+    }
+    .familiar-faces_visitors-row {
+        grid-template-columns: 110px 1fr;
+        gap: 14px;
+        padding: 14px;
+        text-align: left;
+    }
+    .familiar-faces_visitors-info {
+        font-size: 15px;
+        padding-top: 0;
+    }
+    .familiar-faces {
+        padding: 20px 12px;
+    }
+    .familiar-faces_screen {
+        padding: 24px 18px;
+    }
+    .familiar-faces_screen h1 {
+        font-size: 25px;
+    }
+    .familiar-faces_screen p {
+        font-size: 15px;
+    }
+    .familiar-faces_face-large,
+    .familiar-faces_face-placeholder.familiar-faces_face-large {
+        width: 110px;
+        height: 110px;
+    }
+    .familiar-faces_face-placeholder.familiar-faces_face-large {
+        font-size: 42px;
+    }
+    .familiar-faces_question {
+        padding: 16px;
+    }
+    /*.familiar-faces_button {
+        width: 100%;
+        margin: 10px 0 0;
+    } */
+}
