@@ -42,17 +42,6 @@ function HomePage({ onStartExercise }: HomePageProps) {
                     />
                 </div>
             </section>
-            <section className="last-training-section">
-                <h2>Последняя тренировка</h2>
-                <div className="last-training-card">
-                    <p className="last-training-title">
-                        Знакомые лица - завершена
-                    </p>
-                    <p className="last-training-description">
-                        Вы можете продолжить занятия с любого упражнения.
-                    </p>
-                </div>
-            </section>
         </main>
     );
 }

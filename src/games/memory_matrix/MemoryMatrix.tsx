@@ -1,5 +1,11 @@
     import { useEffect, useState } from "react";
     import "./MemoryMatrix.css";
+    import {
+    createParticipant,
+    createSession,
+    completeSession,
+    saveMemoryRound,
+    } from "../../services/sessionService";
 
     // Настройка упражнения 
     const GRID_SIZE = 5;
@@ -19,6 +25,8 @@
     type TaskResult = {
         correct: number;
         extra: number;
+        targetCells: number[];
+        selectedCells: number[];
     };
 
     // Создание случайного расположения клеток
@@ -45,6 +53,11 @@
         const [taskResults, setTaskResults] = useState<TaskResult[]>([]);
         const [isPaused, setIsPaused] = useState(false);
 
+        const [participantId, setParticipantId] = useState<string | null>(null);
+        const [sessionId, setSessionId] = useState<string | null>(null);
+        const [isLoading, setIsLoading] = useState(false);
+        const [errorMessage, setErrorMessage] = useState("");
+
     // Запускаем этап запоминания
     const startTask = () => {
         const newCells = generateCells();
@@ -65,11 +78,36 @@
         return () => window.clearTimeout(timer);
     }, [phase, isPaused]);
     // Начало упражнения
-    const startExercise = () => {
+    const startExercise = async () => {
+    setIsLoading(true);
+    setErrorMessage("");
+    try {
+        let currentParticipantId = participantId;
+        // Создаём участника, если его ещё нет
+        if (!currentParticipantId) {
+            const participant = await createParticipant();
+            currentParticipantId = participant.id;
+            setParticipantId(participant.id);
+        }
+        // Создаём новую игровую сессию
+        const session = await createSession(
+            currentParticipantId,
+            "memory"
+        );
+        setSessionId(session.id);
+        // Подготавливаем первое задание
         setTaskNumber(1);
         setTaskResults([]);
         startTask();
-    };
+    } catch (error) {
+        console.error("Ошибка запуска упражнения:", error);
+        setErrorMessage(
+            "Не удалось создать игровую сессию. Попробуйте ещё раз."
+        );
+    } finally {
+        setIsLoading(false);
+    }
+};
     // Выбор клетки участником
     const handleCellClick = (cellIndex: number) => {
         if (phase !== "answering" || isPaused) {
@@ -83,27 +121,65 @@
         });
     };
     // Проверка ответа
-    const checkAnswer = () => {
-        const correct = selectedCells.filter((cell) => 
+    const checkAnswer = async () => {
+    if (!sessionId) return;
+    const correct = selectedCells.filter((cell) =>
         correctCells.includes(cell)
     ).length;
     const extra = selectedCells.filter(
         (cell) => !correctCells.includes(cell)
     ).length;
-    setTaskResults((previous) => [
-        ...previous,
-        { correct, extra },
-    ]);
-    setPhase("feedback");
+    const result: TaskResult = {
+        correct,
+        extra,
+        targetCells: [...correctCells],
+        selectedCells: [...selectedCells],
     };
+    setIsLoading(true);
+    setErrorMessage("");
+    try {
+        await saveMemoryRound(
+            sessionId,
+            taskNumber,
+            result.targetCells,
+            result.selectedCells
+        );
+        setTaskResults((previous) => [
+            ...previous,
+            result,
+        ]);
+        setPhase("feedback");
+    } catch (error) {
+        console.error("Ошибка сохранения раунда:", error);
+        setErrorMessage(
+            "Не удалось сохранить результат. Попробуйте ещё раз."
+        );
+    } finally {
+        setIsLoading(false);
+    }
+};
     // Переход к следующему заданию
-    const nextTask = () => {
-        if (taskNumber >= TOTAL_TASKS) {
+    const nextTask = async () => {
+    if (taskNumber >= TOTAL_TASKS) {
+        if (!sessionId) return;
+        setIsLoading(true);
+        setErrorMessage("");
+        try {
+            await completeSession(sessionId);
             setPhase("summary");
-            return;
+        } catch (error) {
+            console.error("Ошибка завершения сессии:", error);
+
+            setErrorMessage(
+                "Не удалось завершить сессию. Попробуйте ещё раз."
+            );
+        } finally {
+            setIsLoading(false);
         }
-        setTaskNumber((previous) => previous +1);
-        startTask();
+        return;
+    }
+    setTaskNumber((previous) => previous + 1);
+    startTask();
     };
     // Повторное прохождение упражнения
     const restartExercise = () => {
@@ -144,6 +220,16 @@
     };
     return (
         <main className="memory-app">
+            {errorMessage && (
+                <div className="error-message">
+                    {errorMessage}
+                </div>
+            )}
+            {isLoading && (
+                <div className="loading-message">
+                   Сохранение данных...
+                </div>
+            )}
             <header className="memory-header">
                 <div className="memory-heading">
                     <h1>Когнитивный тренажер</h1>
@@ -284,17 +370,20 @@
                             <button
                             className="primary-button"
                             onClick={checkAnswer}
-                            disabled={selectedCells.length === 0}
+                            disabled={selectedCells.length === 0 || isLoading}
                             >
-                                Проверить ответы
+                            {isLoading ? "Сохранение..." : "Проверить ответы"}
                             </button>
                         )}
                         {phase === "feedback" && (
                             <button
                             className="primary-button"
                             onClick={nextTask}
+                            disabled={isLoading}
                             >
-                                {taskNumber === TOTAL_TASKS
+                                {isLoading
+                                ? "Завершение..."
+                                : taskNumber === TOTAL_TASKS
                                 ? "Завершить упражнение"
                                 : "Следующее задание"}
                             </button>

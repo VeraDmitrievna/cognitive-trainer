@@ -1,3 +1,9 @@
+import { 
+  createParticipant, 
+  createSession,
+  saveAttentionTrial,
+  completeSession,
+} from "../../services/sessionService";
 import { useEffect, useRef, useState } from "react";
 import "./DoubleDecision.css";
 
@@ -27,6 +33,12 @@ type Result = {
   positionCorrect: boolean;
   centralRT: number | null;
   positionRT: number | null;
+};
+type PendingRound = {
+    trialNumber: number;
+    trial: Trial;
+    answers: Answers;
+    result: Result;
 };
 
 const TOTAL_ROUNDS = 10;
@@ -61,26 +73,135 @@ function DoubleDecision() {
   const [answers, setAnswers] = useState<Answers>(emptyAnswers);
   const [results, setResults] = useState<Result[]>([]);
 
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [isStarting, setIsStarting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
+
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [pendingRound, setPendingRound] = useState<PendingRound | null>(null);
+
   //ссылки для хранения актуальных данных 
   const answersRef = useRef<Answers>(emptyAnswers());
   const responseStartRef = useRef(0);
   const finishedRef = useRef(false);
 
   //завершение раунда 
-  const finishRound = (finalAnswers: Answers, currentTrial: Trial) => {
+const finishRound = async (
+    finalAnswers: Answers,
+    currentTrial: Trial) => {
     if (finishedRef.current) return;
     finishedRef.current = true;
+    if (!sessionId) {
+        setSaveError("Не удалось определить сессию.");
+        return;
+    }
     const result: Result = {
-      centralCorrect: finalAnswers.central === currentTrial.central,
-      positionCorrect: finalAnswers.position === currentTrial.position,
-      centralRT: finalAnswers.centralRT,
-      positionRT: finalAnswers.positionRT,
+        centralCorrect: finalAnswers.central === currentTrial.central,
+        positionCorrect: finalAnswers.position === currentTrial.position,
+        centralRT: finalAnswers.centralRT,
+        positionRT: finalAnswers.positionRT,
     };
-    setResults((previous) => [...previous, result]);
-    if (results.length + 1 >= TOTAL_ROUNDS) {
-      setPhase("complete");
-    } else {
-      setPhase("feedback");
+const updatedResults = [...results, result];
+const trialNumber = updatedResults.length;
+const pending: PendingRound = {
+    trialNumber,
+    trial: currentTrial,
+    answers: finalAnswers,
+    result,
+};
+setPendingRound(pending);
+setIsSaving(true);
+setSaveError(null);
+    try {
+        await saveAttentionTrial(
+            sessionId,
+            trialNumber,
+            currentTrial,
+            {
+                central: finalAnswers.central,
+                position: finalAnswers.position,
+            },
+            result.centralCorrect,
+            result.positionCorrect,
+            result.centralRT,
+            result.positionRT
+        );
+        setResults(updatedResults);
+        setPendingRound(null);
+        if (updatedResults.length >= TOTAL_ROUNDS) {
+            await completeSession(sessionId);
+            setPhase("complete");
+        } else {
+            setPhase("feedback");
+        }
+    } catch (error) {
+        console.error("Ошибка сохранения раунда:", error);
+        setSaveError(
+            error instanceof Error
+                ? error.message
+                : "Не удалось сохранить результат."
+        );
+    } finally {
+        setIsSaving(false);
+    }
+};
+  const retrySaveRound = async () => {
+    if (!pendingRound || !sessionId || isSaving) return;
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+        await saveAttentionTrial(
+            sessionId,
+            pendingRound.trialNumber,
+            pendingRound.trial,
+            {
+                central: pendingRound.answers.central,
+                position: pendingRound.answers.position,
+            },
+            pendingRound.result.centralCorrect,
+            pendingRound.result.positionCorrect,
+            pendingRound.result.centralRT,
+            pendingRound.result.positionRT
+        );
+        const updatedResults = [...results, pendingRound.result];
+        setResults(updatedResults);
+        setPendingRound(null);
+
+        if (updatedResults.length >= TOTAL_ROUNDS) {
+            await completeSession(sessionId);
+            setPhase("complete");
+        } else {
+            setPhase("feedback");
+        }
+    } catch (error) {
+        console.error("Ошибка повторного сохранения:", error);
+        setSaveError(
+            error instanceof Error
+                ? error.message
+                : "Не удалось сохранить результат."
+        );
+    } finally {
+        setIsSaving(false);
+    }
+};
+  //создание участника и сессии перед началом упражнения 
+  const beginExercise = async () => {
+    setIsStarting(true);
+    setStartError(null);
+    try {
+      const participant = await createParticipant();
+      const session = await createSession(
+        participant.id,
+        "attention"
+      );
+      setSessionId(session.id);
+      startRound();
+    } catch (error) {
+      console.error("Ошибка запуска упражнения: ", error);
+      setStartError("Не удалось начать тренировку. Попробуйте еще раз.");
+    } finally {
+      setIsStarting(false);
     }
   };
   //начало нового раунда 
@@ -191,13 +312,13 @@ function DoubleDecision() {
         centralTimes.length
    )
    : null;
-  const averagePositionRT = 
-   positionTimes.length > 0
-   ? Math.round(
-     positionTimes.reduce((sum, time) => sum + time, 0) /
-      centralTimes.length
-   )
-   : null;
+  const averagePositionRT =
+  positionTimes.length > 0
+    ? Math.round(
+        positionTimes.reduce((sum, time) => sum + time, 0) / 
+        positionTimes.length
+      )
+    : null;
 
    return (
     <main className="app">
@@ -223,9 +344,10 @@ function DoubleDecision() {
             Сначала стимулы будут показана на экране, затем появятся варианты ответа. 
             Отвечать можно клавиатурой или мышкой.
           </p>
-          <button onClick={startRound}>
-            Начать игру
+          <button onClick={beginExercise} disabled={isStarting}>
+            {isStarting ? "Подготовка..." : "Начать игру"}
           </button> 
+          {startError && <p className="error">{startError}</p>}
         </section>
       )}
       {phase === "stimulus" && trial && (
@@ -374,6 +496,12 @@ function DoubleDecision() {
               ? `${averageCentralRT} мс`
               : "Нет данных"}
             </p>
+            <p>
+              Среднее время реакции (периферическая задача):{" "}
+              {averagePositionRT !== null
+              ? `${averagePositionRT} мс`
+            : "Нет данных"}
+           </p>
           </div>
           <button
           onClick={() => {
@@ -387,6 +515,18 @@ function DoubleDecision() {
             Пройти еще раз
           </button>
         </section>
+      )}
+      {saveError && pendingRound && (
+        <div className="save-error">
+        <p>{saveError}</p>
+
+        <button
+            onClick={retrySaveRound}
+            disabled={isSaving}
+        >
+            {isSaving ? "Сохранение..." : "Повторить сохранение"}
+        </button>
+        </div>
       )}
     </main>
    );

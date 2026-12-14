@@ -6,7 +6,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-load_dotenv()
+load_dotenv("server/.env")
 
 
 class Base(DeclarativeBase):

@@ -1,13 +1,23 @@
-
+from datetime import datetime, timezone
+from uuid import UUID
+from sqlalchemy import func
 from fastapi import FastAPI, Depends, HTTPException, status
 from sqlalchemy.orm import Session as DBSession
 from sqlalchemy.exc import SQLAlchemyError
+from fastapi.middleware.cors import CORSMiddleware
 
-from datetime import datetime, timezone
 from database import get_db
-from models import Participant, Session, MemoryRound, AttentionTrial, VisitorResult
+from models import (
+    Participant,
+    Session as GameSession,
+    MemoryRound,
+    AttentionTrial,
+    VisitorResult,
+    FamiliarFace,
+    FamiliarName,
+    FamiliarOrder,
+)
 from schemas import (
-    ParticipantCreate,
     ParticipantResponse,
     SessionCreate,
     SessionResponse,
@@ -16,53 +26,125 @@ from schemas import (
     MemoryStatsResponse,
     AttentionTrialCreate,
     AttentionTrialResponse,
-    AttentionStatsResponse, 
+    AttentionStatsResponse,
     VisitorResultCreate,
     VisitorResultResponse,
-    VisitorStatsResponse, 
-)
-from uuid import UUID
-
-
-app = FastAPI(
-    title="Cognitive Trainer API",
-    description="Backend для когнитивного тренажёра",
-    version="0.2.0",
+    VisitorStatsResponse,
 )
 
+app = FastAPI(title="Cognitive Trainer API")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:4173",
+        "http://127.0.0.1:4173",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+def get_session_or_404(session_id: UUID, db: DBSession):
+    session = db.query(GameSession).filter(
+        GameSession.id == session_id
+    ).first()
+
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Сессия не найдена",
+        )
+
+    return session
+
+def check_exercise_session(session, exercise_type: str):
+    if session.exercise_type != exercise_type:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Сессия относится к другому упражнению",
+        )
+
+    if session.status != "in_progress":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Сессия уже завершена или не активна",
+        )
 
 @app.get("/")
-def home():
-    return {
-        "message": "Когнитивный тренажёр работает!",
-        "status": "OK",
-    }
-
+def root():
+    return {"message": "Cognitive Trainer API is running"}
 
 @app.get("/health")
-def health_check():
-    return {"status": "healthy"}
+def health():
+    return {"status": "ok"}
 
+@app.get("/api/familiar-faces/task")
+def get_familiar_faces_task(
+    db: DBSession = Depends(get_db),
+):
+    # Получаем 3 случайных активных лица
+    faces = (
+        db.query(FamiliarFace)
+        .filter(FamiliarFace.is_active == True)
+        .order_by(func.random())
+        .limit(3)
+        .all()
+    )
 
-# Создание анонимного участника
+    # Получаем 3 случайных активных имени
+    names = (
+        db.query(FamiliarName)
+        .filter(FamiliarName.is_active == True)
+        .order_by(func.random())
+        .limit(3)
+        .all()
+    )
+
+    # Получаем 3 случайных активных заказа
+    orders = (
+        db.query(FamiliarOrder)
+        .filter(FamiliarOrder.is_active == True)
+        .order_by(func.random())
+        .limit(3)
+        .all()
+    )
+
+    # Проверяем, достаточно ли данных
+    if len(faces) < 3 or len(names) < 3 or len(orders) < 3:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Недостаточно активных лиц, имён или заказов. Необходимо минимум по 3 записи."
+        )
+
+    # Объединяем данные в три задания
+    task = []
+
+    for face, name, order in zip(faces, names, orders):
+        task.append({
+            "faceId": face.id,
+            "imagePath": face.image_path,
+            "nameId": name.id,
+            "name": name.person_name,
+            "orderId": order.id,
+            "order": order.order_description,
+        })
+
+    return task
+
 @app.post(
     "/participants",
     response_model=ParticipantResponse,
     status_code=status.HTTP_201_CREATED,
 )
-def create_participant(
-    db: DBSession = Depends(get_db),
-):
+def create_participant(db: DBSession = Depends(get_db)):
     participant = Participant()
-
     db.add(participant)
     db.commit()
     db.refresh(participant)
 
     return participant
 
-
-# Создание сессии упражнения
 @app.post(
     "/sessions",
     response_model=SessionResponse,
@@ -72,17 +154,27 @@ def create_session(
     session_data: SessionCreate,
     db: DBSession = Depends(get_db),
 ):
-    participant = db.get(Participant, session_data.participant_id)
+    participant = db.query(Participant).filter(
+        Participant.id == session_data.participant_id
+    ).first()
 
-    if participant is None:
+    if not participant:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Участник не найден",
         )
 
-    new_session = Session(
+    if session_data.exercise_type not in ("attention", "memory", "faces"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Неизвестный тип упражнения",
+        )
+
+    new_session = GameSession(
         participant_id=session_data.participant_id,
         exercise_type=session_data.exercise_type,
+        started_at=datetime.now(timezone.utc),
+        status="in_progress",
     )
 
     db.add(new_session)
@@ -91,55 +183,49 @@ def create_session(
 
     return new_session
 
-
-# Завершение сессии упражнения
-
-@app.patch("/sessions/{session_id}/complete", response_model=SessionResponse)
+@app.patch(
+    "/sessions/{session_id}/complete",
+    response_model=SessionResponse,
+)
 def complete_session(
     session_id: UUID,
     db: DBSession = Depends(get_db),
 ):
-    session = db.get(Session, session_id)
-
-    if session is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Сессия не найдена",
-        )
+    session = get_session_or_404(session_id, db)
 
     if session.status != "in_progress":
         raise HTTPException(
-            status_code=409,
-            detail="Сессия уже завершена или недоступна",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Сессия уже завершена",
         )
 
-    # Проверяем полноту выполнения упражнения
     if session.exercise_type == "memory":
-        result_count = db.query(MemoryRound).filter_by(
-            session_id=session_id
+        rounds_count = db.query(MemoryRound).filter(
+            MemoryRound.session_id == session_id
         ).count()
 
-        if result_count != 10:
+        if rounds_count != 8:
             raise HTTPException(
-                status_code=400,
-                detail=f"Для завершения упражнения необходимо сохранить 10 раундов. Сейчас сохранено: {result_count}",
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Для завершения упражнения необходимо сохранить 8 раундов",
             )
 
     elif session.exercise_type == "faces":
-        result_count = db.query(VisitorResult).filter_by(
-            session_id=session_id
+        visitors_count = db.query(VisitorResult).filter(
+            VisitorResult.session_id == session_id
         ).count()
 
-        if result_count != 3:
+        if visitors_count != 3:
             raise HTTPException(
-                status_code=400,
-                detail=f"Для завершения упражнения необходимо сохранить результаты 3 посетителей. Сейчас сохранено: {result_count}",
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Для завершения упражнения необходимо сохранить 3 результата",
             )
 
-    # Завершаем сессию
-    session.completed_at = datetime.now(timezone.utc)
+    completed_at = datetime.now(timezone.utc)
+
+    session.completed_at = completed_at
     session.duration_seconds = int(
-        (session.completed_at - session.started_at).total_seconds()
+        (completed_at - session.started_at).total_seconds()
     )
     session.status = "completed"
 
@@ -148,79 +234,59 @@ def complete_session(
 
     return session
 
-# Сохранение результата одного раунда упражнения «Запомни расположение»
 @app.post(
     "/sessions/{session_id}/memory-rounds",
     response_model=MemoryRoundResponse,
     status_code=status.HTTP_201_CREATED,
 )
-def save_memory_round(
+def create_memory_round(
     session_id: UUID,
     round_data: MemoryRoundCreate,
     db: DBSession = Depends(get_db),
 ):
-    # Проверяем существование сессии
-    session = db.get(Session, session_id)
+    session = get_session_or_404(session_id, db)
+    check_exercise_session(session, "memory")
 
-    if session is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Сессия не найдена",
-        )
+    target_cells = round_data.target_cells
+    selected_cells = round_data.selected_cells
 
-    # Проверяем тип и статус сессии
-    if session.exercise_type != "memory":
+    if not target_cells:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Эта сессия относится к другому упражнению",
+            detail="Список целевых ячеек не может быть пустым",
         )
 
-    if session.status != "in_progress":
+    if len(set(target_cells)) != len(target_cells):
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Нельзя сохранять результаты в завершённую сессию",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="В целевых ячейках есть повторы",
         )
 
-    # Проверяем номера ячеек
-    target = round_data.target_cells
-    selected = round_data.selected_cells
-
-    if any(cell < 0 or cell > 24 for cell in target + selected):
+    if len(set(selected_cells)) != len(selected_cells):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Номера ячеек должны быть от 0 до 24",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="В выбранных ячейках есть повторы",
         )
 
-    # Проверяем отсутствие повторяющихся ячеек
-    if len(set(target)) != len(target) or len(set(selected)) != len(selected):
+    if any(cell < 0 or cell > 24 for cell in target_cells + selected_cells):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Нельзя указывать одну ячейку несколько раз",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Индекс ячейки должен быть от 0 до 24",
         )
 
-    # В упражнении нужно выбрать ровно столько ячеек,
-    # сколько было показано
-    if len(selected) != len(target):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Количество выбранных ячеек должно совпадать с количеством показанных",
-        )
-
-    # Проверяем, не сохранён ли этот раунд ранее
-    existing_round = db.query(MemoryRound).filter_by(
-        session_id=session_id,
-        round_number=round_data.round_number,
+    existing_round = db.query(MemoryRound).filter(
+        MemoryRound.session_id == session_id,
+        MemoryRound.round_number == round_data.round_number,
     ).first()
 
-    if existing_round is not None:
+    if existing_round:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Этот раунд уже сохранён",
         )
 
-    # Самостоятельно рассчитываем результаты
-    target_set = set(target)
-    selected_set = set(selected)
+    target_set = set(target_cells)
+    selected_set = set(selected_cells)
 
     correct_count = len(target_set & selected_set)
     incorrect_count = len(selected_set - target_set)
@@ -228,14 +294,13 @@ def save_memory_round(
 
     accuracy = correct_count / len(target_set)
 
-    # Создаём запись в базе данных
     memory_round = MemoryRound(
         session_id=session_id,
         round_number=round_data.round_number,
-        target_cells=target,
-        selected_cells=selected,
-        target_count=len(target),
-        selected_count=len(selected),
+        target_cells=target_cells,
+        selected_cells=selected_cells,
+        target_count=len(target_cells),
+        selected_count=len(selected_cells),
         correct_count=correct_count,
         incorrect_count=incorrect_count,
         missed_count=missed_count,
@@ -248,7 +313,7 @@ def save_memory_round(
 
     return memory_round
 
-# Получение всех результатов упражнения «Запомни расположение»
+
 @app.get(
     "/sessions/{session_id}/memory-rounds",
     response_model=list[MemoryRoundResponse],
@@ -257,30 +322,21 @@ def get_memory_rounds(
     session_id: UUID,
     db: DBSession = Depends(get_db),
 ):
-    session = db.get(Session, session_id)
-
-    if session is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Сессия не найдена",
-        )
+    session = get_session_or_404(session_id, db)
 
     if session.exercise_type != "memory":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Эта сессия относится к другому упражнению",
+            detail="Сессия относится к другому упражнению",
         )
 
-    rounds = (
+    return (
         db.query(MemoryRound)
         .filter(MemoryRound.session_id == session_id)
         .order_by(MemoryRound.round_number)
         .all()
     )
 
-    return rounds
-
-# Получение общей статистики упражнения
 @app.get(
     "/sessions/{session_id}/memory-stats",
     response_model=MemoryStatsResponse,
@@ -289,242 +345,199 @@ def get_memory_stats(
     session_id: UUID,
     db: DBSession = Depends(get_db),
 ):
-    session = db.get(Session, session_id)
-
-    if session is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Сессия не найдена",
-        )
+    session = get_session_or_404(session_id, db)
 
     if session.exercise_type != "memory":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Эта сессия относится к другому упражнению",
+            detail="Сессия относится к другому упражнению",
         )
 
-    rounds = (
-        db.query(MemoryRound)
-        .filter(MemoryRound.session_id == session_id)
-        .all()
-    )
+    rounds = db.query(MemoryRound).filter(
+        MemoryRound.session_id == session_id
+    ).all()
 
     total_rounds = len(rounds)
+    total_correct = sum(item.correct_count for item in rounds)
+    total_incorrect = sum(item.incorrect_count for item in rounds)
+    total_missed = sum(item.missed_count for item in rounds)
 
-    if total_rounds == 0:
-        return {
-            "total_rounds": 0,
-            "total_correct": 0,
-            "total_incorrect": 0,
-            "total_missed": 0,
-            "average_accuracy": 0.0,
-        }
+    average_accuracy = (
+        sum(item.accuracy for item in rounds) / total_rounds
+        if total_rounds > 0
+        else 0.0
+    )
 
-    return {
-        "total_rounds": total_rounds,
-        "total_correct": sum(r.correct_count for r in rounds),
-        "total_incorrect": sum(r.incorrect_count for r in rounds),
-        "total_missed": sum(r.missed_count for r in rounds),
-        "average_accuracy": sum(r.accuracy for r in rounds) / total_rounds,
-    }
+    return MemoryStatsResponse(
+        total_rounds=total_rounds,
+        total_correct=total_correct,
+        total_incorrect=total_incorrect,
+        total_missed=total_missed,
+        average_accuracy=average_accuracy,
+    )
+
 @app.post(
     "/sessions/{session_id}/attention-trials",
     response_model=AttentionTrialResponse,
-    status_code=status.HTTP_201_CREATED
+    status_code=status.HTTP_201_CREATED,
 )
 def create_attention_trial(
     session_id: UUID,
     trial_data: AttentionTrialCreate,
-    db: DBSession = Depends(get_db)
+    db: DBSession = Depends(get_db),
 ):
-    # Проверяем, существует ли сессия
-    session = db.get(Session, session_id)
+    session = get_session_or_404(session_id, db)
+    check_exercise_session(session, "attention")
 
-    if session is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Сессия не найдена"
-        )
-
-    # Проверяем тип упражнения
-    if session.exercise_type != "attention":
-        raise HTTPException(
-            status_code=400,
-            detail="Эта сессия не относится к упражнению «Внимание на дороге»"
-        )
-
-    # Проверяем статус сессии
-    if session.status != "in_progress":
-        raise HTTPException(
-            status_code=400,
-            detail="Нельзя сохранять результаты в завершённую сессию"
-        )
-
-    # Проверяем, не сохранена ли уже такая попытка
-    existing_trial = db.query(AttentionTrial).filter_by(
-        session_id=session_id,
-        trial_number=trial_data.trial_number
+    existing_trial = db.query(AttentionTrial).filter(
+        AttentionTrial.session_id == session_id,
+        AttentionTrial.trial_number == trial_data.trial_number,
     ).first()
 
     if existing_trial:
         raise HTTPException(
-            status_code=409,
-            detail="Эта попытка уже сохранена"
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Это испытание уже сохранено",
         )
 
-    # Создаём запись
-    new_trial = AttentionTrial(
+    trial = AttentionTrial(
         session_id=session_id,
         trial_number=trial_data.trial_number,
         stimulus_data=trial_data.stimulus_data,
         response_data=trial_data.response_data,
         central_correct=trial_data.central_correct,
         peripheral_correct=trial_data.peripheral_correct,
-        response_time_ms=trial_data.response_time_ms
+        central_rt=trial_data.central_rt,
+        position_rt=trial_data.position_rt,
     )
 
-    db.add(new_trial)
+    db.add(trial)
     db.commit()
-    db.refresh(new_trial)
+    db.refresh(trial)
 
-    return new_trial
+    return trial
+
 @app.get(
     "/sessions/{session_id}/attention-trials",
-    response_model=list[AttentionTrialResponse]
+    response_model=list[AttentionTrialResponse],
 )
 def get_attention_trials(
     session_id: UUID,
-    db: DBSession = Depends(get_db)
+    db: DBSession = Depends(get_db),
 ):
-    # Проверяем, существует ли сессия
-    session = db.get(Session, session_id)
+    session = get_session_or_404(session_id, db)
 
-    if session is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Сессия не найдена"
-        )
-
-    # Проверяем тип упражнения
     if session.exercise_type != "attention":
         raise HTTPException(
-            status_code=400,
-            detail="Это не сессия упражнения «Внимание на дороге»"
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Сессия относится к другому упражнению",
         )
 
-    # Получаем все попытки в порядке их выполнения
-    trials = (
+    return (
         db.query(AttentionTrial)
         .filter(AttentionTrial.session_id == session_id)
         .order_by(AttentionTrial.trial_number)
         .all()
     )
 
-    return trials
 @app.get(
     "/sessions/{session_id}/attention-stats",
-    response_model=AttentionStatsResponse
+    response_model=AttentionStatsResponse,
 )
 def get_attention_stats(
     session_id: UUID,
-    db: DBSession = Depends(get_db)
+    db: DBSession = Depends(get_db),
 ):
-    session = db.get(Session, session_id)
-
-    if session is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Сессия не найдена"
-        )
+    session = get_session_or_404(session_id, db)
 
     if session.exercise_type != "attention":
         raise HTTPException(
-            status_code=400,
-            detail="Это не сессия упражнения «Внимание на дороге»"
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Сессия относится к другому упражнению",
         )
 
     trials = db.query(AttentionTrial).filter(
         AttentionTrial.session_id == session_id
     ).all()
 
-    total = len(trials)
+    total_trials = len(trials)
 
-    if total == 0:
-        return AttentionStatsResponse(
-            total_trials=0,
-            central_correct=0,
-            central_accuracy=0,
-            peripheral_correct=0,
-            peripheral_accuracy=0,
-            average_response_time_ms=None
-        )
+    central_correct = sum(
+        1 for item in trials if item.central_correct
+    )
+    peripheral_correct = sum(
+        1 for item in trials if item.peripheral_correct
+    )
 
-    central_correct = sum(t.central_correct for t in trials)
-    peripheral_correct = sum(t.peripheral_correct for t in trials)
+    central_accuracy = (
+        central_correct / total_trials
+        if total_trials > 0
+        else 0.0
+    )
 
-    times = [
-        t.response_time_ms
-        for t in trials
-        if t.response_time_ms is not None
+    peripheral_accuracy = (
+        peripheral_correct / total_trials
+        if total_trials > 0
+        else 0.0
+    )
+
+    central_times = [
+        item.central_rt for item in trials
+        if item.central_rt is not None
     ]
 
-    average_time = sum(times) / len(times) if times else None
+    position_times = [
+        item.position_rt for item in trials
+        if item.position_rt is not None
+    ]
+
+    average_central_rt = (
+        sum(central_times) / len(central_times)
+        if central_times
+        else None
+    )
+
+    average_position_rt = (
+        sum(position_times) / len(position_times)
+        if position_times
+        else None
+    )
 
     return AttentionStatsResponse(
-        total_trials=total,
+        total_trials=total_trials,
         central_correct=central_correct,
-        central_accuracy=central_correct / total,
+        central_accuracy=central_accuracy,
         peripheral_correct=peripheral_correct,
-        peripheral_accuracy=peripheral_correct / total,
-        average_response_time_ms=average_time
+        peripheral_accuracy=peripheral_accuracy,
+        average_central_rt=average_central_rt,
+        average_position_rt=average_position_rt,
     )
+
 @app.post(
     "/sessions/{session_id}/visitor-results",
     response_model=VisitorResultResponse,
-    status_code=status.HTTP_201_CREATED
+    status_code=status.HTTP_201_CREATED,
 )
 def create_visitor_result(
     session_id: UUID,
     result_data: VisitorResultCreate,
-    db: DBSession = Depends(get_db)
+    db: DBSession = Depends(get_db),
 ):
-    # Проверяем существование сессии
-    session = db.get(Session, session_id)
+    session = get_session_or_404(session_id, db)
+    check_exercise_session(session, "faces")
 
-    if session is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Сессия не найдена"
-        )
-
-    # Проверяем тип упражнения
-    if session.exercise_type != "faces":
-        raise HTTPException(
-            status_code=400,
-            detail="Это не сессия упражнения «Знакомые лица»"
-        )
-
-    # Проверяем статус сессии
-    if session.status != "in_progress":
-        raise HTTPException(
-            status_code=400,
-            detail="Нельзя сохранять результаты в завершённую сессию"
-        )
-
-    # Проверяем, не сохранён ли уже этот посетитель
-    existing_result = db.query(VisitorResult).filter_by(
-        session_id=session_id,
-        visitor_number=result_data.visitor_number
+    existing_result = db.query(VisitorResult).filter(
+        VisitorResult.session_id == session_id,
+        VisitorResult.visitor_number == result_data.visitor_number,
     ).first()
 
     if existing_result:
         raise HTTPException(
-            status_code=409,
-            detail="Результат этого посетителя уже сохранён"
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Результат этого посетителя уже сохранён",
         )
 
-    # Создаём запись
-    new_result = VisitorResult(
+    visitor_result = VisitorResult(
         session_id=session_id,
         visitor_number=result_data.visitor_number,
         name_correct=result_data.name_correct,
@@ -532,113 +545,116 @@ def create_visitor_result(
         selected_name=result_data.selected_name,
         selected_order=result_data.selected_order,
         name_response_time_ms=result_data.name_response_time_ms,
-        order_response_time_ms=result_data.order_response_time_ms
+        order_response_time_ms=result_data.order_response_time_ms,
     )
+
     try:
-        db.add(new_result)
+        db.add(visitor_result)
         db.commit()
-        db.refresh(new_result)
-        return new_result
+        db.refresh(visitor_result)
+
     except SQLAlchemyError:
         db.rollback()
         raise HTTPException(
-            status_code=500,
-            detail="Ошибка базы данных при сохранении результата"
-    )
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Не удалось сохранить результат",
+        )
+
+    return visitor_result
+
 @app.get(
     "/sessions/{session_id}/visitor-results",
-    response_model=list[VisitorResultResponse]
+    response_model=list[VisitorResultResponse],
 )
 def get_visitor_results(
     session_id: UUID,
-    db: DBSession = Depends(get_db)
+    db: DBSession = Depends(get_db),
 ):
-    session = db.get(Session, session_id)
-
-    if session is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Сессия не найдена"
-        )
+    session = get_session_or_404(session_id, db)
 
     if session.exercise_type != "faces":
         raise HTTPException(
-            status_code=400,
-            detail="Это не сессия упражнения «Знакомые лица»"
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Сессия относится к другому упражнению",
         )
 
-    results = (
+    return (
         db.query(VisitorResult)
         .filter(VisitorResult.session_id == session_id)
         .order_by(VisitorResult.visitor_number)
         .all()
     )
 
-    return results
 @app.get(
     "/sessions/{session_id}/visitor-stats",
-    response_model=VisitorStatsResponse
+    response_model=VisitorStatsResponse,
 )
 def get_visitor_stats(
     session_id: UUID,
-    db: DBSession = Depends(get_db)
+    db: DBSession = Depends(get_db),
 ):
-    session = db.get(Session, session_id)
-
-    if session is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Сессия не найдена"
-        )
+    session = get_session_or_404(session_id, db)
 
     if session.exercise_type != "faces":
         raise HTTPException(
-            status_code=400,
-            detail="Это не сессия упражнения «Знакомые лица»"
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Сессия относится к другому упражнению",
         )
 
     results = db.query(VisitorResult).filter(
         VisitorResult.session_id == session_id
     ).all()
 
-    total = len(results)
+    total_visitors = len(results)
 
-    if total == 0:
-        return VisitorStatsResponse(
-            total_visitors=0,
-            name_correct_count=0,
-            name_accuracy=0,
-            order_correct_count=0,
-            order_accuracy=0,
-            average_name_response_time_ms=None,
-            average_order_response_time_ms=None
-        )
+    name_correct_count = sum(
+        1 for item in results if item.name_correct
+    )
 
-    name_correct = sum(r.name_correct for r in results)
-    order_correct = sum(r.order_correct for r in results)
+    order_correct_count = sum(
+        1 for item in results if item.order_correct
+    )
+
+    name_accuracy = (
+        name_correct_count / total_visitors
+        if total_visitors > 0
+        else 0.0
+    )
+
+    order_accuracy = (
+        order_correct_count / total_visitors
+        if total_visitors > 0
+        else 0.0
+    )
 
     name_times = [
-        r.name_response_time_ms
-        for r in results
-        if r.name_response_time_ms is not None
+        item.name_response_time_ms for item in results
+        if item.name_response_time_ms is not None
     ]
 
     order_times = [
-        r.order_response_time_ms
-        for r in results
-        if r.order_response_time_ms is not None
+        item.order_response_time_ms for item in results
+        if item.order_response_time_ms is not None
     ]
 
+    average_name_response_time_ms = (
+        sum(name_times) / len(name_times)
+        if name_times
+        else None
+    )
+
+    average_order_response_time_ms = (
+        sum(order_times) / len(order_times)
+        if order_times
+        else None
+    )
+
     return VisitorStatsResponse(
-        total_visitors=total,
-        name_correct_count=name_correct,
-        name_accuracy=name_correct / total,
-        order_correct_count=order_correct,
-        order_accuracy=order_correct / total,
-        average_name_response_time_ms=(
-            sum(name_times) / len(name_times) if name_times else None
-        ),
-        average_order_response_time_ms=(
-            sum(order_times) / len(order_times) if order_times else None
-        )
+        total_visitors=total_visitors,
+        name_correct_count=name_correct_count,
+        name_accuracy=name_accuracy,
+        order_correct_count=order_correct_count,
+        order_accuracy=order_accuracy,
+        average_name_response_time_ms=average_name_response_time_ms,
+        average_order_response_time_ms=average_order_response_time_ms,
     )

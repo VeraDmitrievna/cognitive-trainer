@@ -42,3 +42,7 @@ Thumbs.db
 .venv/
 __pycache__/
 *.py[cod]
+# Database seed and backups
+*.sql
+*.dump
+*.backup

@@ -1,32 +1,83 @@
-# React + TypeScript + Vite
+# Когнитивный тренажёр
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+MVP веб-приложения для тренировки когнитивных функций.
 
-Currently, two official plugins are available:
+## Упражнения
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+1. **Внимание на дороге (Double Decision)** — тренировка распределения внимания и скорости реакции.
+2. **Запомни расположение (Memory Matrix)** — тренировка зрительно-пространственной памяти.
+3. **Знакомые лица (Familiar Faces)** — запоминание лиц, имён и заказов.
 
-## React Compiler
+## Технологии
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- Frontend: React, TypeScript, Vite.
+- Backend: Python, FastAPI, SQLAlchemy.
+- База данных: PostgreSQL.
 
-## Expanding the Oxlint configuration
+## Требования
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
+Для запуска необходимы:
+- Node.js
+- Python
+- PostgreSQL
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+## Установка и запуск
+
+### 1. Скачать проект
+
+```bash
+git clone ССЫЛКА_НА_GITHUB
+cd cognitive-trainer
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+### 2. Настроить базу данных
+
+Создать PostgreSQL-базу `familiar_faces_db`.
+
+Создать файл `server/.env` по образцу `server/.env.example` и указать свои параметры подключения.
+
+### 3. Установить Python-зависимости
+
+Из корневой папки проекта:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r server/requirements.txt
+```
+
+### 4. Создать таблицы и загрузить начальные данные
+
+```powershell
+.\.venv\Scripts\python.exe create_tables.py
+```
+
+Затем импортировать `familiar_faces_seed.sql` в базу `familiar_faces_db`.
+
+### 5. Запустить Backend
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn main:app --reload
+```
+
+API: http://127.0.0.1:8000
+
+Документация API: http://127.0.0.1:8000/docs
+
+### 6. Запустить Frontend
+
+Открыть второй терминал в папке проекта:
+
+```bash
+npm install
+npm run dev
+```
+
+Приложение: http://localhost:5173
+
+## Важно
+
+- Backend и Frontend должны работать одновременно.
+- PostgreSQL должен быть запущен.
+- Файл `server/.env` содержит пароли и не должен публиковаться.
+- Файл `familiar_faces_seed.sql` передаётся отдельно от GitHub-репозитория.
+- Изображения упражнения «Знакомые лица» находятся в `public/images/familiar-faces`.

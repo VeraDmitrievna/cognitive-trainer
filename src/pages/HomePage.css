@@ -70,7 +70,4 @@
     .exercise-grid {
         grid-template-columns: 1fr;
     }
-    .exercise-card {
-        min-height: 210px;
-    }
 }

@@ -1,8 +1,15 @@
 import { useState } from "react";
 import type { Visitor } from "./data/visitorTypes";
-import { getVisitors } from "./services/visitorService";
+import { getVisitors,
+         saveVisitorResult,
+ } from "./services/visitorService";
 import { getRandomItems, shuffleArray } from "./untils/shuffle";
 import "./FamiliarFaces.css";
+import {
+    createParticipant,
+    createSession,
+    completeSession,
+} from "../../services/sessionService";
 type Phase = "instructions" | "learning" | "recall" | "feedback" | "summary";
 type RecallOptions = {
     names: string[];
@@ -10,8 +17,13 @@ type RecallOptions = {
 };
 type VisitorResult = {
     visitorId: number;
+    visitorNumber: number;
     nameCorrect: boolean;
     orderCorrect: boolean;
+    selectedName: string;
+    selectedOrderId: number;
+    nameResponseTimeMs: number;
+    orderResponseTimeMs: number;
 };
 const VISITORS_PER_ROUND = 3;
 function FamiliarFaces() {
@@ -22,7 +34,12 @@ function FamiliarFaces() {
     const [selectedName, setSelectedName] = useState("");
     const [selectedOrder, setSelectedOrder] = useState("");
     const [results, setResults] = useState<VisitorResult[]>([]);
+    const [recallStartedAt, setRecallStartedAt] = useState<number | null>(null);
+    const [nameResponseTimeMs, setNameResponseTimeMs] = useState<number | null>(null);
+    const [orderResponseTimeMs, setOrderResponseTimeMs] = useState<number | null>(null);
     const [isLoading, setIsLoading] = useState(false);
+    const [participantId, setParticipantId] = useState<string | null>(null);
+    const [sessionId, setSessionId] = useState<string | null>(null);
     const [errorMessage, setErrorMessage] = useState("");
     const currentVisitor = visitors[currentIndex];
     const currentOptions = recallOptions[currentIndex];
@@ -56,6 +73,18 @@ async function startExercise() {
             );
             return;
         }
+        let currentParticipantId = participantId;
+
+        if (!currentParticipantId) {
+            const participant = await createParticipant();
+            currentParticipantId = participant.id;
+            setParticipantId(participant.id);
+        }
+        const session = await createSession(
+            currentParticipantId,
+            "faces"
+        );
+        setSessionId(session.id);
         const selectedVisitors = getRandomItems(
             allVisitors,
             VISITORS_PER_ROUND
@@ -68,8 +97,10 @@ async function startExercise() {
         setResults([]);
         setPhase("learning");
     } catch (error) {
-        console.error("Ошибка загрузки посетителей:", error);
-        setErrorMessage("Не удалось загрузить данные. Попробуйте еще раз.");
+        console.error("Ошибка запуска упражнения:", error);
+        setErrorMessage(
+            "Не удалось загрузить данные или создать игровую сессию. Попробуйте еще раз."
+        );
     } finally {
         setIsLoading(false);
     }
@@ -78,24 +109,69 @@ async function startExercise() {
 function beginRecall() {
     setSelectedName("");
     setSelectedOrder("");
+    setNameResponseTimeMs(null);
+    setOrderResponseTimeMs(null);
+    setRecallStartedAt(Date.now());
     setPhase("recall");
 }
+function handleNameSelect(name: string) {
+    setSelectedName(name);
+    if (nameResponseTimeMs === null && recallStartedAt !== null) {
+        setNameResponseTimeMs(Date.now() - recallStartedAt);
+    }
+}
+function handleOrderSelect(order: string) {
+    setSelectedOrder(order);
+    if (orderResponseTimeMs === null && recallStartedAt !== null) {
+        setOrderResponseTimeMs(Date.now() - recallStartedAt);
+    }
+}
 // Проверка ответа текущего посетителя и переход дальше
-function checkAnswersAndContinue () {
-    if (!currentVisitor) return;
-const result: VisitorResult = {
-    visitorId: currentVisitor.id,
-    nameCorrect: selectedName === currentVisitor.name,
-    orderCorrect: selectedOrder === currentVisitor.order,
-};
-setResults((previousResults) => [...previousResults, result]);
+async function checkAnswersAndContinue() {
+    if (!currentVisitor || !sessionId) return;
+    const selectedOrderVisitor = visitors.find(
+        (visitor) => visitor.order === selectedOrder
+    );
+    if (!selectedOrderVisitor) return;
+    const result: VisitorResult = {
+        visitorId: currentVisitor.id,
+        visitorNumber: currentIndex + 1,
+        nameCorrect: selectedName === currentVisitor.name,
+        orderCorrect: selectedOrder === currentVisitor.order,
+        selectedName,
+        selectedOrderId: selectedOrderVisitor.orderId,
+        nameResponseTimeMs: nameResponseTimeMs ?? 0,
+        orderResponseTimeMs: orderResponseTimeMs ?? 0,
+    };
+    const updatedResults = [...results, result];
+    setResults(updatedResults);
     if (currentIndex + 1 < visitors.length) {
         setCurrentIndex((previousIndex) => previousIndex + 1);
         setSelectedName("");
         setSelectedOrder("");
+        setNameResponseTimeMs(null);
+        setOrderResponseTimeMs(null);
+        setRecallStartedAt(Date.now());
     } else {
-        setPhase("summary");
-    }  
+        setIsLoading(true);
+        setErrorMessage("");
+        try {
+            // Сохраняем результаты всех трёх посетителей
+            for (const visitorResult of updatedResults) {
+                await saveVisitorResult(sessionId, visitorResult);
+            }
+            // Завершаем игровую сессию
+            await completeSession(sessionId);
+            setPhase("summary");
+        } catch (error) {
+            console.error("Ошибка сохранения результатов:", error);
+            setErrorMessage(
+                "Не удалось сохранить результаты. Попробуйте ещё раз."
+            );
+        } finally {
+            setIsLoading(false);
+        }
+    }
 }
 // Возвращение к началу упражнения 
 function restartExercise() {
@@ -227,7 +303,7 @@ return (
                                           name="visitor-name"
                                           value={name}
                                           checked={selectedName === name}
-                                          onChange={() => setSelectedName(name)}
+                                          onChange={() => handleNameSelect(name)}
                                         />
                                         {name}
                                     </label>
@@ -242,7 +318,7 @@ return (
                                   name="visitor-order"
                                   value={order}
                                   checked={selectedOrder === order}
-                                  onChange={() => setSelectedOrder(order)}
+                                  onChange={() => handleOrderSelect(order)}
                                   />
                                   {order}
                             </label>
@@ -254,11 +330,9 @@ return (
                     <button
                     className="familiar-faces_button"
                     onClick={checkAnswersAndContinue}
-                    disabled={!selectedName || !selectedOrder}
+                    disabled={!selectedName || !selectedOrder || isLoading}
                     >
-                        {currentIndex + 1 < visitors.length
-                            ? "Ответить и перейти к следующему"
-                            : "Завершить проверку"}
+                        {isLoading ? "Сохранение..." : "Ответить"}
                     </button>
                     </div>
                 </section>
