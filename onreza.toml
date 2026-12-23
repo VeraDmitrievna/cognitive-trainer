@@ -1,0 +1,3 @@
+[deploy]
+application = "main:app"
+server = "uvicorn"
