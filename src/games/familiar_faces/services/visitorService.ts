@@ -1,4 +1,7 @@
 import type { Visitor } from "../data/visitorTypes";
+const API_URL = (
+    import.meta.env.VITE_API_URL || "https://cognitive-trainer-keep3761-gvy8.onreza.app"
+).replace(/\/+$/, "");
 //Структура ответа от Node.js API
 type FamiliarFacesTaskItem = {
     faceId: number;
@@ -11,7 +14,7 @@ type FamiliarFacesTaskItem = {
 //Получение задания из PostgreSQL через API
 export async function getVisitors(): Promise<Visitor[]> {
     const response = await fetch(
-        "http://127.0.0.1:8000/api/familiar-faces/task" 
+        `${API_URL}/api/familiar-faces/task` 
     );
     if (!response.ok) {
         throw new Error(
@@ -26,7 +29,9 @@ export async function getVisitors(): Promise<Visitor[]> {
         orderId: item.orderId,
         name: item.name,
         order: item.order,
-        imageUrl: item.imagePath,
+        imageUrl: item.imagePath
+           ? `${import.meta.env.BASE_URL}${item.imagePath.replace(/^\/+/, "")}`
+           : null,
         isActive: true,
     }));
     return visitors;
@@ -47,7 +52,7 @@ export async function saveVisitorResult(
     result: VisitorResultData
 ) {
     const response = await fetch(
-        `http://127.0.0.1:8000/sessions/${sessionId}/visitor-results`,
+        `${API_URL}/sessions/${sessionId}/visitor-results`,
         {
             method: "POST",
             headers: {
