@@ -1,4 +1,9 @@
 import logging
+import os
+import secrets
+
+from fastapi import Header
+from database import Base, engine
 from datetime import datetime, timezone
 from uuid import UUID
 from sqlalchemy import func, text
@@ -81,19 +86,48 @@ def root():
 def health():
     return {"status": "ok"}
 
+@app.post("/admin/setup-database")
+def setup_database(
+    x_db_setup_token: str = Header(default=None, alias="X-DB-Setup-Token")
+):
+    expected_token = os.getenv("DB_SETUP_TOKEN")
+    if not expected_token:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="DB_SETUP_TOKEN не настроен"
+        )
+    if not x_db_setup_token or not secrets.compare_digest(
+        x_db_setup_token, expected_token
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Недействительный токен"
+        )
+    try:
+        Base.metadata.create_all(bind=engine)
+        return {
+            "status": "ok",
+            "message": "Таблицы базы данных успешно созданы",
+            "tables": list(Base.metadata.tables.keys())
+        }
+    except SQLAlchemyError:
+        logging.exception("Ошибка создания таблиц")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Не удалось создать таблицы базы данных"
+        )
+
 @app.get("/diagnostics/db")
 def check_database_connection():
     try:
         with engine.connect() as connection:
             result = connection.execute(text("SELECT 1"))
             value = result.scalar()
-
             return {
                 "status": "ok",
                 "database": "connected",
                 "test_query": value,
             }
-
     except SQLAlchemyError:
         logging.exception("Ошибка подключения к PostgreSQL")
 
