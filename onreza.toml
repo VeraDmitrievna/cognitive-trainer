@@ -1,3 +1,7 @@
+[build]
+python_version = "3.14"
+
 [deploy]
+python_version = "3.14"
 application = "main:app"
 server = "uvicorn"
