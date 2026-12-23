@@ -1,12 +1,13 @@
+import logging
 from datetime import datetime, timezone
 from uuid import UUID
-from sqlalchemy import func
+from sqlalchemy import func, text
 from fastapi import FastAPI, Depends, HTTPException, status
 from sqlalchemy.orm import Session as DBSession
 from sqlalchemy.exc import SQLAlchemyError
 from fastapi.middleware.cors import CORSMiddleware
 
-from database import get_db
+from database import get_db, engine
 from models import (
     Participant,
     Session as GameSession,
@@ -79,6 +80,27 @@ def root():
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+@app.get("/diagnostics/db")
+def check_database_connection():
+    try:
+        with engine.connect() as connection:
+            result = connection.execute(text("SELECT 1"))
+            value = result.scalar()
+
+            return {
+                "status": "ok",
+                "database": "connected",
+                "test_query": value,
+            }
+
+    except SQLAlchemyError:
+        logging.exception("Ошибка подключения к PostgreSQL")
+
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Не удалось подключиться к базе данных",
+        )
 
 @app.get("/api/familiar-faces/task")
 def get_familiar_faces_task(
