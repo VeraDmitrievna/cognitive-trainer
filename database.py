@@ -47,9 +47,12 @@ database_url = URL.create(
     database=db_name,
 )
 
+db_sslmode = os.getenv("DB_SSLMODE")
+
 engine = create_engine(
     database_url,
-    pool_pre_ping=True
+    pool_pre_ping=True,
+    connect_args={"sslmode": db_sslmode} if db_sslmode else {},
 )
 # Фабрика подключений к базе данных
 SessionLocal = sessionmaker(
