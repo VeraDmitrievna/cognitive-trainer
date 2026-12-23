@@ -1,5 +1,5 @@
 import { 
-  createParticipant, 
+  getOrCreateParticipant, 
   createSession,
   saveAttentionTrial,
   completeSession,
@@ -63,8 +63,10 @@ const emptyAnswers = (): Answers => ({
   centralRT: null,
   positionRT: null,
 });
-
-function DoubleDecision() {
+type DoubleDecisionProps = {
+    onSessionChange: (sessionId: string | null) => void;
+};
+function DoubleDecision({ onSessionChange }: DoubleDecisionProps) {
   const [phase, setPhase] = useState<
   "idle" | "stimulus" | "responding" | "feedback" | "complete"
   >("idle");
@@ -131,6 +133,8 @@ setSaveError(null);
         setPendingRound(null);
         if (updatedResults.length >= TOTAL_ROUNDS) {
             await completeSession(sessionId);
+            setSessionId(null);
+            onSessionChange(null);
             setPhase("complete");
         } else {
             setPhase("feedback");
@@ -170,6 +174,8 @@ setSaveError(null);
 
         if (updatedResults.length >= TOTAL_ROUNDS) {
             await completeSession(sessionId);
+            setSessionId(null);
+            onSessionChange(null);
             setPhase("complete");
         } else {
             setPhase("feedback");
@@ -190,12 +196,13 @@ setSaveError(null);
     setIsStarting(true);
     setStartError(null);
     try {
-      const participant = await createParticipant();
+      const participant = await getOrCreateParticipant();
       const session = await createSession(
         participant.id,
         "attention"
       );
       setSessionId(session.id);
+      onSessionChange(session.id);
       startRound();
     } catch (error) {
       console.error("Ошибка запуска упражнения: ", error);
@@ -263,20 +270,19 @@ setSaveError(null);
     if (phase !== "responding" || !trial) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.repeat || finishedRef.current) return;
-      const key = event.key.toLowerCase();
-
-      if (key === "a") {
-        submitCentral("car");
-      } else if (key === "s") {
-        submitCentral("truck");
-      } else if (event.key === "ArrowLeft") {
-        event.preventDefault();
-        submitPosition("left");
-      } else if (event.key === "ArrowRight") {
-        event.preventDefault();
-        submitPosition("right");
-      }
-    };
+    const keyCode = event.code;
+    if (keyCode === "KeyA") {
+      submitCentral("car");
+    } else if (keyCode === "KeyS") {
+      submitCentral("truck");
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      submitPosition("left");
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      submitPosition("right");
+    }
+  };
     const timer = window.setTimeout(() => {
       finishRound(answersRef.current, trial);
     }, RESPONSE_DURATION);
@@ -286,6 +292,27 @@ setSaveError(null);
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [phase, trial]);
+  // Управление переходами с клавиатуры
+useEffect(() => {
+    const handleNavigationKey = (event: KeyboardEvent) => {
+        if (event.repeat || event.code !== "Space") return;
+        if (phase === "idle") {
+            if (isStarting) return;
+            event.preventDefault();
+            beginExercise();
+        }
+        if (phase === "feedback") {
+            if (isSaving || saveError) return;
+
+            event.preventDefault();
+            startRound();
+        }
+    };
+    window.addEventListener("keydown", handleNavigationKey);
+    return () => {
+        window.removeEventListener("keydown", handleNavigationKey);
+    };
+}, [phase, isStarting, isSaving, saveError]);
   //подсчет результатов
   const correctCount = results.filter(
     (results) => results.centralCorrect && results.positionCorrect
@@ -322,27 +349,32 @@ setSaveError(null);
 
    return (
     <main className="app">
-      <header className="header">
-        <h1>Double Decision</h1>
-        <p>Тренировка разделенного внимания</p>
-      </header>
       {phase === "idle" && (
         <section className="panel">
-          <h2>Добро пожаловать!</h2>
+          <h2>Внимание на дороге</h2>
+          <h3>Тренировка раздельного внимания</h3>
           <p>
-            В этом упражнении необходимо запомнить центральный объект
-            и положение периферического дорожного знака.
+            Сейчас на экране появится машина и дорожный знак. 
+            Внимательно посмотрите, какая это машина и с какой стороны находится знак. 
+          </p>
+          <p> 
+            Затем картинки исчезнут, и нужно будет ответить на 2 вопроса.
+            Время ограничено на запоминание и ответ. Будьте внимательны. 
           </p>
           <div className="instructions">
-            <p><strong>A</strong> - автомобиль</p>
-            <p><strong>S</strong> - грузовик</p>
+            <p>клавиша<strong>A</strong> - автомобиль: "🚗"</p>
+            <p>клавиша<strong>S</strong> - грузовик: "🚚"</p>
             <p><strong>←</strong> - знак слева</p>
             <p><strong>→</strong> - знак справа</p>
           </div>
 
           <p className="hint">
-            Сначала стимулы будут показана на экране, затем появятся варианты ответа. 
+            Сначала стимулы будут показаны на экране, затем появятся варианты ответа. 
             Отвечать можно клавиатурой или мышкой.
+          </p>
+          <p className="hint">
+            Всего 10 раундов. В каждом раунде стимулы показываются 1,5 секунды.
+            После этого необходимо ответить на два вопроса в течение 5 секунд.
           </p>
           <button onClick={beginExercise} disabled={isStarting}>
             {isStarting ? "Подготовка..." : "Начать игру"}
@@ -429,7 +461,7 @@ setSaveError(null);
             </p>
            </div>
            <p className="hint">
-            На ответ дается 3 секунды.
+            На ответ дается до 5 секунд.
            </p>
         </section>
       )}

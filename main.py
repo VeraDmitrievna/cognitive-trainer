@@ -30,6 +30,7 @@ from schemas import (
     VisitorResultCreate,
     VisitorResultResponse,
     VisitorStatsResponse,
+    DashboardStatsResponse,
 )
 
 app = FastAPI(title="Cognitive Trainer API")
@@ -183,6 +184,83 @@ def create_session(
 
     return new_session
 
+@app.get(
+    "/participants/{participant_id}/sessions",
+    response_model=list[SessionResponse],
+)
+def get_participant_sessions(
+    participant_id: UUID,
+    db: DBSession = Depends(get_db),
+) : 
+    participant = db.query(Participant).filter(
+        Participant.id == participant_id
+    ).first()
+    if not participant: 
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Участник не найден",
+        )
+    sessions = (
+        db.query(GameSession)
+        .filter(
+            GameSession.participant_id == participant_id,
+            GameSession.status == "completed",
+        )
+        .order_by(GameSession.completed_at.desc())
+        .all()
+    )
+    return sessions
+@app.get(
+    "/participants/{participant_id}/dashboard",
+    response_model=DashboardStatsResponse,
+)
+def get_participant_dashboard(
+    participant_id: UUID,
+    db: DBSession = Depends(get_db),
+):
+    participant = db.query(Participant).filter(
+        Participant.id == participant_id
+    ).first()
+
+    if not participant:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Участник не найден",
+        )
+
+    completed_sessions = db.query(GameSession).filter(
+        GameSession.participant_id == participant_id,
+        GameSession.status == "completed",
+    )
+
+    total_completed = completed_sessions.count()
+
+    attention_count = completed_sessions.filter(
+        GameSession.exercise_type == "attention"
+    ).count()
+
+    memory_count = completed_sessions.filter(
+        GameSession.exercise_type == "memory"
+    ).count()
+
+    faces_count = completed_sessions.filter(
+        GameSession.exercise_type == "faces"
+    ).count()
+
+    last_session_at = db.query(
+        func.max(GameSession.completed_at)
+    ).filter(
+        GameSession.participant_id == participant_id,
+        GameSession.status == "completed",
+    ).scalar()
+
+    return DashboardStatsResponse(
+        total_completed_sessions=total_completed,
+        attention_sessions=attention_count,
+        memory_sessions=memory_count,
+        faces_sessions=faces_count,
+        last_session_at=last_session_at,
+    )
 @app.patch(
     "/sessions/{session_id}/complete",
     response_model=SessionResponse,
@@ -192,13 +270,11 @@ def complete_session(
     db: DBSession = Depends(get_db),
 ):
     session = get_session_or_404(session_id, db)
-
     if session.status != "in_progress":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Сессия уже завершена",
         )
-
     if session.exercise_type == "memory":
         rounds_count = db.query(MemoryRound).filter(
             MemoryRound.session_id == session_id
@@ -228,12 +304,31 @@ def complete_session(
         (completed_at - session.started_at).total_seconds()
     )
     session.status = "completed"
-
     db.commit()
     db.refresh(session)
-
     return session
-
+@app.patch(
+    "/sessions/{session_id}/abandon",
+    response_model=SessionResponse,
+)
+def abandon_session(
+    session_id: UUID,
+    db: DBSession = Depends(get_db),
+):
+    session = get_session_or_404(session_id, db)
+    if session.status != "in_progress":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Сессию нельзя прервать: она уже не активна",
+        )
+    abandoned_at = datetime.now(timezone.utc)
+    session.status = "abandoned"
+    session.duration_seconds = int(
+        (abandoned_at - session.started_at).total_seconds()
+    )
+    db.commit()
+    db.refresh(session)
+    return session
 @app.post(
     "/sessions/{session_id}/memory-rounds",
     response_model=MemoryRoundResponse,

@@ -114,3 +114,9 @@ class VisitorStatsResponse(BaseModel):
     order_accuracy: float
     average_name_response_time_ms: float | None
     average_order_response_time_ms: float | None
+class DashboardStatsResponse(BaseModel):
+    total_completed_sessions: int
+    attention_sessions: int
+    memory_sessions: int
+    faces_sessions: int
+    last_session_at: datetime | None

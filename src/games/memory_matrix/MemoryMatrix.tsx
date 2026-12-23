@@ -1,7 +1,7 @@
     import { useEffect, useState } from "react";
     import "./MemoryMatrix.css";
     import {
-    createParticipant,
+    getOrCreateParticipant,
     createSession,
     completeSession,
     saveMemoryRound,
@@ -42,8 +42,10 @@
     }
     return cells.slice(0, CELLS_PER_TASK);
     }
-
-    function MemoryMatrix() {
+    type MemoryMatrixProps = {
+    onSessionChange: (sessionId: string | null) => void;
+    };
+    function MemoryMatrix({ onSessionChange }: MemoryMatrixProps) {
         const [phase, setPhase] = useState<GamePhase>("instructions");
 
         const [taskNumber, setTaskNumber] = useState(1);
@@ -53,7 +55,6 @@
         const [taskResults, setTaskResults] = useState<TaskResult[]>([]);
         const [isPaused, setIsPaused] = useState(false);
 
-        const [participantId, setParticipantId] = useState<string | null>(null);
         const [sessionId, setSessionId] = useState<string | null>(null);
         const [isLoading, setIsLoading] = useState(false);
         const [errorMessage, setErrorMessage] = useState("");
@@ -77,30 +78,52 @@
         }, MEMORIZATION_TIME);
         return () => window.clearTimeout(timer);
     }, [phase, isPaused]);
+    // Управление переходами с клавиатуры
+useEffect(() => {
+    const handleNavigationKey = (event: KeyboardEvent) => {
+    const isSpace =
+        event.code === "Space" ||
+        event.key === " " ||
+        event.key === "Spacebar";
+    if (event.repeat || !isSpace) return;
+        if (phase === "instructions") {
+            if (isLoading) return;
+            event.preventDefault();
+            startExercise();
+        }
+        if (phase === "feedback") {
+            if (isLoading) return;
+            event.preventDefault();
+            nextTask();
+        }
+        if (phase === "summary") {
+            event.preventDefault();
+            restartExercise();
+        }
+    };
+    window.addEventListener("keydown", handleNavigationKey);
+    return () => {
+        window.removeEventListener("keydown", handleNavigationKey);
+    };
+}, [phase, isLoading]);
     // Начало упражнения
     const startExercise = async () => {
     setIsLoading(true);
     setErrorMessage("");
     try {
-        let currentParticipantId = participantId;
-        // Создаём участника, если его ещё нет
-        if (!currentParticipantId) {
-            const participant = await createParticipant();
-            currentParticipantId = participant.id;
-            setParticipantId(participant.id);
-        }
-        // Создаём новую игровую сессию
+        const participant = await getOrCreateParticipant();
+        //Создаем новую игровую сессию
         const session = await createSession(
-            currentParticipantId,
+            participant.id,
             "memory"
         );
         setSessionId(session.id);
+        onSessionChange(session.id);
         // Подготавливаем первое задание
         setTaskNumber(1);
         setTaskResults([]);
         startTask();
     } catch (error) {
-        console.error("Ошибка запуска упражнения:", error);
         setErrorMessage(
             "Не удалось создать игровую сессию. Попробуйте ещё раз."
         );
@@ -150,6 +173,7 @@
         ]);
         setPhase("feedback");
     } catch (error) {
+    console.log("3. Ошибка при сохранении результата");
         console.error("Ошибка сохранения раунда:", error);
         setErrorMessage(
             "Не удалось сохранить результат. Попробуйте ещё раз."
@@ -157,7 +181,7 @@
     } finally {
         setIsLoading(false);
     }
-};
+  }
     // Переход к следующему заданию
     const nextTask = async () => {
     if (taskNumber >= TOTAL_TASKS) {
@@ -166,6 +190,8 @@
         setErrorMessage("");
         try {
             await completeSession(sessionId);
+            setSessionId(null);
+            onSessionChange(null);
             setPhase("summary");
         } catch (error) {
             console.error("Ошибка завершения сессии:", error);
@@ -258,14 +284,19 @@
             </div>
             {phase === "instructions" && (
                 <section className="instruction-panel">
-                    <h2>Как выполнять упражнение?</h2>
+                    <h2>Инструкция</h2>
                     <p>
-                        Перед Вами будет квадратная сетка. 
-                        Некоторые клетки ненадолго загорятся.
+                        Перед Вами сетка 5×5 с квадратами. 
+                        В каждом задании 5 клеток ненадолго подстветятся другим цветом. 
                     </p>
                     <p>
                         Постарайтесь запомнить, где они находились. 
-                        Когда подсветка исчезнет, выберите те же клетки. 
+                        Когда подсветка исчезнет, выберите те же квадраты, которые горели. 
+                        После того, как выберите все нужные квадраты, нажмите кнопку "Подтвердить".
+                    </p>
+                    <p>
+                        На запоминание расположения отводится 3 секунды.
+                        Всего необходимо выполнить 8 заданий. 
                     </p>
                     <div className="legend">
                         <div className="legend-items">
@@ -364,6 +395,13 @@
                                 correctCells.includes(cell)
                                 ).length}{" "}
                                 из {CELLS_PER_TASK} клеток
+                            </div>
+                        )}
+                        {phase === "feedback" && (
+                            <div className="feedback-legend">
+                                <span>✓ — правильно выбранная клетка</span>
+                                <span>× — лишняя выбранная клетка</span>
+                                <span>○ — пропущенная клетка</span>
                             </div>
                         )}
                         {phase === "answering" && (

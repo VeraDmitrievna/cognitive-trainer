@@ -1,7 +1,11 @@
 .header {
+    position: sticky;
+    top: 0;
+    z-index: 1000;
     width: 100%;
     background-color: #FFFFFF;
     border-bottom: 1px solid #E8E8E0;
+    box-sizing: border-box;
 }
 .header-container {
     max-width: 1200px;

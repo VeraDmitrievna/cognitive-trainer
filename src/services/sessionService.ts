@@ -1,9 +1,11 @@
-const API_URL = "http://127.0.0.1:8000";
+const API_URL = (
+    import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"
+).replace(/\/+$/, "");
 type ParticipantResponse = {
     id: string;
     created_at: string;
 };
-type SessionResponse ={
+export type SessionResponse ={
     id: string;
     participant_id: string;
     exercise_type: "attention" | "memory" | "faces";
@@ -12,6 +14,40 @@ type SessionResponse ={
     duration_seconds: number | null;
     status: string;
 };
+export type DashboardStatsResponse = {
+    total_completed_sessions: number;
+    attention_sessions: number;
+    memory_sessions: number;
+    faces_sessions: number;
+    last_session_at: string | null;
+};
+// Подробная статистика одного прохождения Memory Matrix
+export type MemoryStatsResponse = {
+    total_rounds: number;
+    total_correct: number;
+    total_incorrect: number;
+    total_missed: number;
+    average_accuracy: number;
+};
+// Подробная статистика одного прохождения Double Decision
+export type AttentionStatsResponse = {
+    total_trials: number;
+    central_correct: number;
+    central_accuracy: number;
+    peripheral_correct: number;
+    peripheral_accuracy: number;
+    average_central_rt: number | null;
+    average_position_rt: number | null;
+};
+export type VisitorStatsResponse = {
+    total_visitors: number;
+    name_correct_count: number;
+    name_accuracy: number;
+    order_correct_count: number;
+    order_accuracy: number;
+    average_name_response_time_ms: number | null;
+    average_order_response_time_ms: number | null;
+};
 //Создание анонимного участника
 export async function createParticipant(): Promise<ParticipantResponse> {
     const response = await fetch(`${API_URL}/participants`, {
@@ -19,6 +55,90 @@ export async function createParticipant(): Promise<ParticipantResponse> {
     });
     if (!response.ok) {
         throw new Error(`Ошибка создания участника: ${response.status}`);
+    }
+    return response.json();
+}
+//Получение единого анонимного участника
+export async function getOrCreateParticipant(): Promise<ParticipantResponse> {
+    const storageKey = "cognitive_trainer_participant_id_v1";
+    const savedParticipantId = localStorage.getItem(storageKey);
+    //Если участник уже создан, используем его 
+    if (savedParticipantId) {
+        return {
+            id: savedParticipantId,
+            created_at: "",
+        };
+    }    
+    //Если идентификатора еще нет, создаем участника
+    const participant = await createParticipant();
+    localStorage.setItem(storageKey, participant.id);
+    return participant;
+}
+// Получение общей статистики участника
+export async function getParticipantDashboard(
+    participantId: string
+): Promise<DashboardStatsResponse> {
+    const response = await fetch(
+        `${API_URL}/participants/${participantId}/dashboard`
+    );
+    if (!response.ok) {
+        throw new Error(
+            `Ошибка получения статистики: ${response.status}`
+        );
+    }
+    return response.json();
+}
+// Получение истории завершённых занятий участника
+export async function getParticipantSessions(
+    participantId: string
+): Promise<SessionResponse[]> {
+    const response = await fetch(
+        `${API_URL}/participants/${participantId}/sessions`
+    );
+    if (!response.ok) {
+        throw new Error(
+            `Ошибка получения истории занятий: ${response.status}`
+        );
+    }
+    return response.json();
+}
+// Получение подробной статистики Memory Matrix
+export async function getMemorySessionStats(
+    sessionId: string
+): Promise<MemoryStatsResponse> {
+    const response = await fetch(
+        `${API_URL}/sessions/${sessionId}/memory-stats`
+    );
+
+    if (!response.ok) {
+        throw new Error(
+            `Ошибка получения результатов Memory Matrix: ${response.status}`
+        );
+    }
+    return response.json();
+}
+// Получение подробной статистики Double Decision
+export async function getAttentionSessionStats(
+    sessionId: string
+): Promise<AttentionStatsResponse> {
+    const response = await fetch(
+        `${API_URL}/sessions/${sessionId}/attention-stats`
+    );
+    if (!response.ok) {
+        throw new Error(
+            `Ошибка получения результатов Double Decision: ${response.status}`
+        );
+    }
+    return response.json();
+}
+export async function getVisitorSessionStats(
+    sessionId: string
+): Promise<VisitorStatsResponse> {
+    const response = await fetch(
+        `${API_URL}/sessions/${sessionId}/visitor-stats`
+    );
+    if (!response.ok) {
+        throw new Error("Не удалось загрузить результаты Familiar Faces");
     }
     return response.json();
 }
@@ -55,6 +175,23 @@ export async function completeSession(
     if (!response.ok) {
         throw new Error(
             `Ошибка завершения сессии: ${response.status}`
+        );
+    }
+    return response.json();
+}
+// Прерывание игровой сессии
+export async function abandonSession(
+    sessionId: string
+): Promise<SessionResponse> {
+    const response = await fetch(
+        `${API_URL}/sessions/${sessionId}/abandon`,
+        {
+            method: "PATCH",
+        }
+    );
+    if (!response.ok) {
+        throw new Error(
+            `Ошибка прерывания сессии: ${response.status}`
         );
     }
     return response.json();

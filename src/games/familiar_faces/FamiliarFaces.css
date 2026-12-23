@@ -273,7 +273,7 @@
 }
 .familiar-faces_instruction-card p {
     margin: 12px 0;
-    font-size: 19px;
+    font-size: 17px;
     line-height: 1.6;
     color: #34443F;
     margin-top: 20px;
@@ -286,6 +286,131 @@
 .familiar-faces_instruction-actions .familiar-faces_button {
     margin: 0;
     width: auto;
+}
+/* U-16: компактная сетка карточек на этапе запоминания */
+.familiar-faces_learning-screen {
+    width: 100%;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 24px 28px;
+    background-color: #FFFFFF;
+    border: 1px solid #DCE5DF;
+    border-radius: 24px;
+    box-shadow: 0 4px 18px rgba(52, 68, 63, 0.07);
+}
+.familiar-faces_learning-screen h1 {
+    margin: 0 0 12px;
+    color: #34443F;
+    font-size: 28px;
+}
+.familiar-faces_learning-screen > p {
+    margin: 10px 0;
+    font-size: 16px;
+}
+/* Три карточки в один ряд */
+.familiar-faces_learning-screen .familiar-faces_visitors-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    width: 100%;
+    max-width: none;
+    margin: 20px auto;
+}
+/* Компактная карточка посетителя */
+.familiar-faces_learning-screen .familiar-faces_visitors-row {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    min-width: 0;
+    gap: 12px;
+    padding: 16px 12px;
+    background-color: #EAF1ED;
+    border-radius: 18px;
+}
+.familiar-faces_learning-screen .familiar-faces_visitors-photo {
+    justify-content: center;
+    align-items: center;
+}
+.familiar-faces_learning-screen .familiar-faces_face-large,
+.familiar-faces_learning-screen .familiar-faces_face-placeholder.familiar-faces_face-large {
+    width: 130px;
+    height: 130px;
+}
+.familiar-faces_learning-screen .familiar-faces_face-placeholder.familiar-faces_face-large {
+    font-size: 48px;
+}
+.familiar-faces_learning-screen .familiar-faces_visitors-info {
+    width: 100%;
+    gap: 8px;
+    padding: 0;
+    font-size: 16px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+/* Кнопка под карточками */
+.familiar-faces_learning-screen .familiar-faces_visitors-actions {
+    margin: 12px auto 0;
+}
+/* U-27: отображение ошибок backend */
+.familiar-faces_error {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    margin: 16px auto;
+    padding: 12px 16px;
+
+    color: #A83232;
+    background-color: #FCEAEA;
+    border: 1px solid #E8B8B8;
+    border-radius: 10px;
+
+    font-size: 14px;
+    line-height: 1.5;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+/* Планшеты */
+@media (max-width: 800px) {
+    .familiar-faces_learning-screen {
+        padding: 24px 18px;
+    }
+    .familiar-faces_learning-screen .familiar-faces_visitors-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+/* Телефоны */
+@media (max-width: 600px) {
+    .familiar-faces_learning-screen {
+        padding: 22px 14px;
+    }
+    .familiar-faces_learning-screen .familiar-faces_visitors-list {
+        grid-template-columns: 1fr;
+        gap: 14px;
+        padding: 0;
+    }
+    .familiar-faces_learning-screen .familiar-faces_visitors-row {
+        display: grid;
+        grid-template-columns: 110px minmax(0, 1fr);
+        gap: 14px;
+        padding: 14px;
+    }
+    .familiar-faces_learning-screen .familiar-faces_face-large,
+    .familiar-faces_learning-screen .familiar-faces_face-placeholder.familiar-faces_face-large {
+        width: 110px;
+        height: 110px;
+    }
+    .familiar-faces_learning-screen .familiar-faces_face-placeholder.familiar-faces_face-large {
+        font-size: 42px;
+    }
+    .familiar-faces_learning-screen .familiar-faces_visitors-info {
+        font-size: 14px;
+        text-align: left;
+    }
+    .familiar-faces_learning-screen .familiar-faces_visitors-actions .familiar-faces_button {
+        width: 100%;
+    }
 }
 /* Адаптация под небольшие экраны */
 @media (max-width: 650px) {

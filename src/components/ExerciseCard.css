@@ -69,6 +69,13 @@
     outline: 3px solid #34443F;
     outline-offset: 3px;
 }
+.exercise-card {
+    cursor: pointer;
+}
+.exercise-card:focus-visible {
+    outline: 3px solid #35646B;
+    outline-offset: 3px;
+}
 @media (max-width: 600px) {
     .exercise-card {
         min-height: 330px;

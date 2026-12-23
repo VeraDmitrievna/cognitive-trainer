@@ -1,0 +1,182 @@
+.dashboard {
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 40px 32px 60px;
+    box-sizing: border-box;
+    color: #263638;
+}
+.dashboard-heading {
+    margin-bottom: 36px;
+}
+.dashboard-heading h1 {
+    margin: 0 0 12px;
+    font-size: 32px;
+    font-weight: 700;
+}
+.dashboard-heading p {
+    margin: 0;
+    font-size: 18px;
+    line-height: 1.5;
+    color: #667779;
+}
+.dashboard section {
+    margin-bottom: 36px;
+}
+.dashboard h2 {
+    margin: 0 0 20px;
+    font-size: 24px;
+}
+.statistics-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+.statistic-card,
+.exercise-statistic-card,
+.session-card {
+    background: #f3f7f5;
+    border: 1px solid #e1eae6;
+    border-radius: 16px;
+    padding: 24px;
+}
+.statistic-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 110px;
+    justify-content: center;
+}
+.statistic-value {
+    font-size: 30px;
+    font-weight: 700;
+    color: #35646b;
+}
+.statistic-label {
+    font-size: 17px;
+    color: #667779;
+}
+.exercise-statistics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+}
+.exercise-statistic-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+.exercise-statistic-card h3,
+.session-info h3 {
+    margin: 0 0 8px;
+    font-size: 19px;
+}
+.exercise-statistic-card p,
+.session-info p {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.5;
+    color: #667779;
+}
+.exercise-count {
+    flex-shrink: 0;
+    font-size: 28px;
+    font-weight: 700;
+    color: #35646b;
+}
+.session-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+.session-card {
+    padding: 20px 24px;
+}
+.session-info p + p {
+    margin-top: 4px;
+}
+.dashboard-empty,
+.dashboard-message,
+.dashboard-error {
+    padding: 24px;
+    border-radius: 14px;
+    background: #f3f7f5;
+    font-size: 17px;
+    line-height: 1.6;
+    color: #667779;
+}
+.dashboard-error {
+    color: #a33b3b;
+}
+/* Графики динамики результатов */
+.history-chart {
+    margin-bottom: 28px;
+    padding: 24px;
+    background: #f3f7f5;
+    border: 1px solid #e1eae6;
+    border-radius: 16px;
+    box-sizing: border-box;
+    overflow: hidden;
+}
+.history-chart h3 {
+    margin: 0 0 24px;
+    font-size: 19px;
+    font-weight: 600;
+    color: #263638;
+}
+.history-chart p {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.5;
+    color: #667779;
+}
+.session-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 14px;
+    padding: 12px 14px;
+    background: #e8f0ed;
+    border-radius: 10px;
+}
+.session-summary p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.5;
+    color: #667779;
+}
+.session-summary strong {
+    color: #35646b;
+    font-weight: 700;
+}
+@media (max-width: 800px) {
+    .exercise-statistics {
+        grid-template-columns: 1fr;
+    }
+}
+@media (max-width: 600px) {
+    .dashboard {
+        padding: 28px 18px 40px;
+    }
+    .dashboard-heading h1 {
+        font-size: 27px;
+    }
+    .dashboard h2 {
+        font-size: 21px;
+    }
+    .statistics-grid {
+        grid-template-columns: 1fr;
+    }
+    .statistic-value {
+        font-size: 25px;
+    }
+    .history-chart {
+        padding: 16px 10px;
+        margin-bottom: 20px;
+    }
+    .history-chart h3 {
+        font-size: 17px;
+        margin-bottom: 16px;
+    }
+}

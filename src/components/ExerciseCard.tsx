@@ -94,7 +94,15 @@ function ExerciseCard({
     onStart,
 }: ExerciseCardProps) {
     return (
-        <article className={`exercise-card ${color}`}> 
+        <article className={`exercise-card ${color}`}
+           onClick={onStart}
+           onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onStart();
+            }
+           }}
+           tabIndex={0}> 
         <h2>{title}</h2>
         <div className="exercise-illustration-container">
             <ExerciseIllustration type={illustration} />
@@ -102,7 +110,10 @@ function ExerciseCard({
         <p>{description}</p>
         <button
         className="exercise-start-button"
-        onClick={onStart}
+        onClick={(event) => {
+            event.stopPropagation();
+            onStart();
+        }}
         >
             Начать
         </button>

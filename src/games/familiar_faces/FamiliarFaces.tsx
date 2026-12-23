@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect,useState } from "react";
 import type { Visitor } from "./data/visitorTypes";
 import { getVisitors,
          saveVisitorResult,
@@ -6,7 +6,7 @@ import { getVisitors,
 import { getRandomItems, shuffleArray } from "./untils/shuffle";
 import "./FamiliarFaces.css";
 import {
-    createParticipant,
+    getOrCreateParticipant,
     createSession,
     completeSession,
 } from "../../services/sessionService";
@@ -26,7 +26,10 @@ type VisitorResult = {
     orderResponseTimeMs: number;
 };
 const VISITORS_PER_ROUND = 3;
-function FamiliarFaces() {
+type FamiliarFacesProps = {
+    onSessionChange: (sessionId: string | null) => void;
+};
+function FamiliarFaces({ onSessionChange }: FamiliarFacesProps) {
     const [phase, setPhase] = useState<Phase>("instructions");
     const [visitors, setVisitors] = useState<Visitor[]>([]);
     const [recallOptions, setRecallOptions] = useState<RecallOptions[]>([]);
@@ -38,7 +41,6 @@ function FamiliarFaces() {
     const [nameResponseTimeMs, setNameResponseTimeMs] = useState<number | null>(null);
     const [orderResponseTimeMs, setOrderResponseTimeMs] = useState<number | null>(null);
     const [isLoading, setIsLoading] = useState(false);
-    const [participantId, setParticipantId] = useState<string | null>(null);
     const [sessionId, setSessionId] = useState<string | null>(null);
     const [errorMessage, setErrorMessage] = useState("");
     const currentVisitor = visitors[currentIndex];
@@ -61,6 +63,41 @@ function prepareRecallOptions(selectedVisitors: Visitor[]): RecallOptions[] {
         };
     });
 }
+// Управление переходами с клавиатуры
+useEffect(() => {
+    const handleNavigationKey = (event: KeyboardEvent) => {
+        if (event.repeat || event.code !== "Space") return;
+        // Не перехватываем пробел при работе с полями выбора
+        if (
+            event.target instanceof HTMLInputElement ||
+            event.target instanceof HTMLTextAreaElement
+        ) {
+            return;
+        }
+        if (phase === "instructions") {
+            if (isLoading) return;
+            event.preventDefault();
+            startExercise();
+        }
+        if (phase === "learning") {
+            event.preventDefault();
+            beginRecall();
+        }
+        if (phase === "recall") {
+            if (!selectedName || !selectedOrder || isLoading) return;
+            event.preventDefault();
+            checkAnswersAndContinue();
+        }
+        if (phase === "summary") {
+            event.preventDefault();
+            restartExercise();
+        }
+    };
+    window.addEventListener("keydown", handleNavigationKey);
+    return () => {
+        window.removeEventListener("keydown", handleNavigationKey);
+    };
+}, [phase, isLoading, selectedName, selectedOrder]);
 // Начало упражнения 
 async function startExercise() {
     setIsLoading(true);
@@ -73,18 +110,13 @@ async function startExercise() {
             );
             return;
         }
-        let currentParticipantId = participantId;
-
-        if (!currentParticipantId) {
-            const participant = await createParticipant();
-            currentParticipantId = participant.id;
-            setParticipantId(participant.id);
-        }
+        const participant = await getOrCreateParticipant();
         const session = await createSession(
-            currentParticipantId,
+            participant.id,
             "faces"
         );
         setSessionId(session.id);
+        onSessionChange(session.id);
         const selectedVisitors = getRandomItems(
             allVisitors,
             VISITORS_PER_ROUND
@@ -162,6 +194,8 @@ async function checkAnswersAndContinue() {
             }
             // Завершаем игровую сессию
             await completeSession(sessionId);
+            setSessionId(null);
+            onSessionChange(null);
             setPhase("summary");
         } catch (error) {
             console.error("Ошибка сохранения результатов:", error);
@@ -223,8 +257,13 @@ return (
                 эту информацию по лицам.
             </p>
             <p>
-                Сначала внимательно изучите информацию о трех посетителях.
-                Затем попробуйте вспомнить, как кого зовут и что каждый заказал.
+                Одновременно на экане появится 3 фотографии, у каждой будет свое имя и заказ.
+                Постарайтесь запомнить лица, имена и заказы. 
+                После этого на экране поочередно появятся лица и Вам нужно будет выбрать 
+                правильное имя и заказ. 
+            </p>
+            <p>
+                Время на запоминание и ответы не ограничено.  
             </p>
             <p>
                 Результаты будут показаны в конце.
@@ -247,7 +286,7 @@ return (
                 </section>
             )}
             {phase === "learning" && visitors.length > 0 && (
-                <section className="familiar-faces_screen">
+                <section className="familiar-faces_screen familiar-faces_learning-screen">
                     <h1>Запомните посетителей</h1>
                     <p>
                         Внимательно изучите лица, имена и заказы всех трех посетителей.
